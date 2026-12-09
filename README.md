@@ -91,11 +91,37 @@ speech dictionary — you gain navigation + braille but the exact words are chos
 by the reader. That's why equations offer both a MathML output and a
 dictionary-worded accessible-text alternative.
 
+## Hosted AI Dictionary Assistant (ASU CreateAI)
+
+On the published GitHub Pages workspace, use **Team sign-in** in **Settings** to
+enable **Get AI suggestions** once the Supabase function is deployed. The
+function verifies the team session, forwards the selected or pasted text and
+relevant class readings to ASU CreateAI, and returns suggestions. It does not
+store the passage or write dictionary entries. Drafts remain in the browser,
+and authors approve and save suggestions as usual. Local course examples are
+available through the local helper.
+
+Deploy the function to the team Supabase project configured in
+`src/supabase/team-config.js`. In the project's **Edge Function Secrets**,
+set `CREATEAI_SERVICE_TOKEN` and `CREATEAI_BASE_URL` to the ASU service token
+and the matching ASU API address ending in `/v1`. Set `CREATEAI_MODEL` if the
+project uses a specific model. The default is `defaults`. Then, from an
+authenticated Supabase CLI in the project root, run:
+
+```bash
+supabase functions deploy hearsay-ai --remote=fccwobrsfjmnqjwflqev --use-api
+```
+
+Publish the website through the existing GitHub Pages workflow. After signing in
+on the published workspace, check **Settings → AI connection** and try a short
+passage. Hosted ASU requests have a 125-second deadline. If a long analysis
+times out, the workspace keeps the full text and previous suggestions so you can
+retry with a shorter highlighted passage.
+
 ## Local AI Dictionary Assistant (ASU CreateAI)
 
-The AI integration analyzes pasted or locally extracted document text in the local
-website and Chrome extension through a local helper. A shared authenticated AI
-service remains a future step.
+The local website and Chrome extension analyze pasted or locally extracted
+document text through the local helper.
 
 1. Copy `createai/config.example.json` to `createai/config.local.json` and enter
    your approved ASU service token in `serviceToken`. The local file is gitignored;
@@ -229,7 +255,7 @@ passage, the helper selects up to four relevant excerpts (at most 2,800 text
 characters) and sends them to ASU as labeled scanning examples. This is in-context
 guidance; model weights are not fine-tuned. The interface discloses this, and
 **Analysis details** lists the example documents consulted. Handwritten mappings
-in `tools/createai-style.mjs` demonstrate possible speech-engine wording, without
+in `supabase/functions/_shared/createai-style.mjs` demonstrate possible speech-engine wording, without
 requiring every class to adopt it. Terms found only in examples cannot pass the
 source validation check and are never automatically added to a dictionary.
 

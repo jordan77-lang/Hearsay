@@ -5,6 +5,10 @@ import { findRuleConflicts } from "./core/rule-conflicts.js";
 import { reviewSpeech } from "./core/review-speech.js";
 import { speak, cancelSpeech } from "./speech.js";
 import { helperUrl } from "./local-helper.js";
+import { requestHostedAi } from "./hosted-ai.js";
+import { PUBLISHED_ORIGIN } from "./site-config.js";
+import { isTeamSignedIn, onTeamSessionChanged } from "./supabase/team-auth.js";
+import { TEAM_SUPABASE } from "./supabase/team-config.js";
 import { bindExponentPaste } from "./exponent-paste.js";
 import { mountDocumentImport } from "./document-import.js";
 import { mountContentReviewTools } from "./content-review-tools.js";
@@ -25,7 +29,13 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
   let contentTools = null;
   const conflictFixes = new Map(); // suggestion index -> suggested fixes for its listed conflicts
   const extension = context === "extension";
+  const hosted = !extension && globalThis.location?.origin === PUBLISHED_ORIGIN;
   let helperAvailable = !extension && !unified;
+  let helperCheck = 0;
+  const requestAi = hosted ? requestHostedAi : (operation, { signal, body } = {}) =>
+    fetch(helperUrl(`/api/createai/${operation}`, extension), {
+      method: "POST", signal, headers: body ? { "Content-Type": "application/json" } : undefined, body,
+    });
   const listeners = [];
   const on = (el, event, fn) => { el.addEventListener(event, fn); listeners.push(() => el.removeEventListener(event, fn)); };
   const storage = () => { try { return localStorage; } catch { return null; } };
@@ -63,7 +73,7 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
   container.innerHTML = `
     <h2 class="hs-dict-editor-card-title" id="hs-ai-heading">${unified ? "Review content" : "AI Dictionary Assistant"}</h2>
     <p id="hs-ai-course" class="ss-sub"></p>
-    ${extension || unified ? `<details id="hs-ai-helper-setup"><summary>AI connection</summary><p id="hs-ai-helper-status">Checking the local helper…</p><p>Run npm run serve on this computer.${extension ? " Add this extension ID to allowedExtensionIds in createai/config.local.json:" : " Open the local website to use the configured helper."}</p>${extension ? `<code>${esc(globalThis.chrome?.runtime?.id || "Find the ID at chrome://extensions")}</code>` : ""}<p>Manual review and speech preview work without AI. The service token stays on the helper.</p><button type="button" id="hs-ai-reconnect" class="ss-btn">Check helper connection</button></details>` : ""}
+    ${extension || unified ? `<details id="hs-ai-helper-setup"><summary>AI connection</summary><p id="hs-ai-helper-status" role="status">Checking the AI connection…</p>${hosted ? '<button type="button" id="hs-ai-reconnect" class="ss-btn">Check AI connection</button>' : `<p>Run npm run serve on this computer.${extension ? " Add this extension ID to allowedExtensionIds in createai/config.local.json:" : " Open the local website to use the configured helper."}</p>${extension ? `<code>${esc(globalThis.chrome?.runtime?.id || "Find the ID at chrome://extensions")}</code>` : ""}<p>Manual review and speech preview work without AI. The service token stays on the helper.</p><button type="button" id="hs-ai-reconnect" class="ss-btn">Check helper connection</button>`}</details>` : ""}
     <details id="hs-ai-source-panel" open><summary id="hs-ai-source-summary">${unified ? "Import or paste text" : "1. Course content"}</summary>
       <div id="hs-ai-document-import"></div>
       <label for="hs-ai-source">${unified ? "Or paste text from Google Docs, Canvas or a web page" : `Paste text or review imported content (up to ${textLimitLabel} characters)`}</label>
@@ -75,10 +85,10 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
         <button type="button" id="hs-ai-use-lab" class="ss-btn">Use passage from Lab</button>
       </div>
       ${unified ? '<p id="hs-ai-availability" class="ss-sub">Checking the AI connection. Manual review remains available.</p>' : ""}
-      <p id="hs-ai-disclosure" class="ss-sub">Sends this text to ASU CreateAI. Nothing changes in your dictionary until you approve and save.</p>
+      <p id="hs-ai-disclosure" class="ss-sub">Sends this text to ASU CreateAI${hosted ? " through Supabase" : ""}. Nothing changes in your dictionary until you approve and save.</p>
       <details class="hs-ai-options"><summary>${unified ? "What is sent to the AI" : "AI options and privacy"}</summary>
         <label ${unified ? "hidden" : ""}><input type="checkbox" id="hs-ai-alternatives" /> Suggest alternatives for terms already saved in this class</label>
-        <p class="ss-sub">The request includes all text in the field, matching saved class readings, and a few short course examples that help the AI spot terms. ${unified ? "Terms already in your class dictionary are not suggested again." : "Saved readings are kept unless you tick the option above."} Images are never sent. Oversized text is reported, never silently shortened. Your review draft is kept in this browser for this class.</p>
+        <p class="ss-sub">The request includes the text being analyzed and matching saved class readings${hosted ? "." : ", and may include a few short course examples that help the AI spot terms."} ${unified ? "Terms already in your class dictionary are not suggested again." : "Saved readings are kept unless you tick the option above."} Images are never sent. Oversized text is reported, never silently shortened. Your review draft is kept in this browser for this class.</p>
       </details>
     </details>
     ${unified ? '<div id="hs-content-tools"></div>' : ""}
@@ -291,7 +301,12 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     $("#hs-ai-details").textContent = state.diagnostics;
     $("#hs-ai-details-panel").hidden = !state.diagnostics;
     $("#hs-ai-analyze").disabled = analyzing || saving || !helperAvailable; $("#hs-ai-source").disabled = analyzing || saving;
-    if (unified) { $("#hs-ai-availability").hidden = helperAvailable; $("#hs-ai-availability").textContent = "AI suggestions are unavailable (see Settings → AI connection). You can still add terms yourself."; }
+    if (unified) {
+      $("#hs-ai-availability").hidden = helperAvailable;
+      $("#hs-ai-availability").textContent = hosted && !isTeamSignedIn(TEAM_SUPABASE.url)
+        ? "Use Team sign-in in Settings to get AI suggestions. You can still add terms yourself."
+        : "AI suggestions are unavailable (see Settings → AI connection). You can still add terms yourself.";
+    }
     $("#hs-ai-cancel").hidden = unified || !analyzing; // Not offered in the workspace.
     container.querySelector(".hs-ai-queue-nav").hidden = unified || state.suggestions.length < 2;
     container.querySelector(".hs-ai-jump-label").hidden = state.view === "list";
@@ -493,11 +508,15 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     if (metadata) { state.sentence = 0; state.sourceDetails = `From ${metadata.kind} file`; }
     render(); persist(); status(selection ? `Getting AI suggestions for the highlighted text (${sent.length.toLocaleString()} characters)…` : `Analyzing all ${source.length.toLocaleString()} characters with ASU in one request…`);
     try {
-      const response = await fetch(helperUrl("/api/createai/analyze", extension), { method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" },
+      const response = await requestAi("analyze", { signal: controller.signal,
         body: JSON.stringify({ text: sent, existingRows: existingPronunciationsForPassage(base, sent), suggestAlternatives: unified ? false : state.suggestAlternatives }) });
-      const result = await response.json();
+      const result = await response.json().catch(() => null) || {};
       if (destroyed || requestGeneration !== generation) return;
+      if (hosted && response.status === 504) {
+        throw new Error(result.error || "AI analysis timed out. Your full text and previous review are kept. Try again, or select a shorter passage.");
+      }
       if (!response.ok) throw new Error(result.error || "Analysis failed. Your review is preserved.");
+      if (!Array.isArray(result.suggestions)) throw new Error("The AI service returned an unreadable result. Your review is preserved.");
       // Evidence is checked against the full text: a quote may run past the highlight's edge.
       const checked = validateAiSuggestions(result, source);
       // In the workspace, a term already in the class dictionary was approved
@@ -521,7 +540,7 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
       if (suggestionLimitReached) state.diagnostics += ` ASU reached the ${AI_SUGGESTION_LIMIT}-suggestion response limit. The full text was submitted, but additional candidates may be missing.`;
       state.diagnostics += selection ? ` ${sent.length.toLocaleString()} highlighted characters submitted.` : ` ${source.length.toLocaleString()} source characters submitted in one request; no text sections omitted.`;
       if (alreadySaved) state.diagnostics += ` ${alreadySaved} already in the class dictionary and not shown again.`;
-      if (Number.isInteger(result.referenceExamplesUsed)) {
+      if (!hosted && Number.isInteger(result.referenceExamplesUsed)) {
         const documents = Array.isArray(result.referenceDocuments) ? result.referenceDocuments.filter(name => typeof name === "string").slice(0, 4) : [];
         state.diagnostics += ` ${result.referenceExamplesUsed} scanning examples consulted${documents.length ? ` from ${documents.join("; ")}` : ""}. These demonstrate review patterns, not dictionary entries to inherit.`;
       }
@@ -625,25 +644,43 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
   });
   render(); contentTools?.refreshRecovery();
   async function checkHelper() {
+    const check = ++helperCheck;
+    let available = false;
+    let message;
     try {
-      const response = await fetch(helperUrl("/api/createai/status", extension), { method: "POST", signal: AbortSignal.timeout(2500) });
+      const response = await requestAi("status", { signal: AbortSignal.timeout(hosted ? 10_000 : 2500) });
       const result = response.ok ? await response.json() : null;
-      if (destroyed) return;
-      helperAvailable = Boolean(result?.available);
-      if (helperAvailable) container.hidden = false;
-      if (extension || unified) $("#hs-ai-helper-status").textContent = helperAvailable ? "Local AI helper connected." : extension && response.status === 403 ? "Extension not authorized. Check allowedExtensionIds in the local helper configuration. Manual review and speech preview remain available." : "AI helper unavailable. Manual review and speech preview remain available. Start the local helper and check the connection.";
-    } catch {
-      if (!destroyed) { helperAvailable = false; if (extension || unified) $("#hs-ai-helper-status").textContent = "AI helper unavailable. You can still review manually, listen, and maintain your dictionary."; }
-    }
-    if (!destroyed) {
-      if (extension || unified) {
-        $("#hs-ai-helper-setup").open = !helperAvailable;
-        $("#hs-ai-helper-setup summary").textContent = helperAvailable ? "Local AI helper connected" : "Local AI helper setup";
+      available = Boolean(result?.available);
+      if (hosted) {
+        message = available ? "Hosted AI connected."
+          : response.status === 401 ? "Use Team sign-in in Settings to get AI suggestions."
+          : "Hosted AI is unavailable. Manual review and speech preview remain available.";
+      } else {
+        message = available ? "Local AI helper connected."
+          : extension && response.status === 403 ? "Extension not authorized. Check allowedExtensionIds in the local helper configuration. Manual review and speech preview remain available."
+          : "AI helper unavailable. Manual review and speech preview remain available. Start the local helper and check the connection.";
       }
-      render();
+    } catch {
+      message = hosted ? "Could not reach hosted AI. Manual review and speech preview remain available."
+        : "AI helper unavailable. You can still review manually, listen, and maintain your dictionary.";
     }
+    if (destroyed || check !== helperCheck) return;
+    helperAvailable = available;
+    if (helperAvailable) container.hidden = false;
+    if (extension || unified) {
+      $("#hs-ai-helper-status").textContent = message;
+      $("#hs-ai-helper-setup").open = !helperAvailable;
+      $("#hs-ai-helper-setup summary").textContent = hosted ? "Hosted AI connection"
+        : helperAvailable ? "Local AI helper connected" : "Local AI helper setup";
+    }
+    render();
   }
   if (extension || unified) { container.hidden = false; on($("#hs-ai-reconnect"), "click", () => void checkHelper()); }
+  if (hosted) listeners.push(onTeamSessionChanged(() => {
+    helperAvailable = false;
+    render();
+    void checkHelper();
+  }));
   if (extension || unified || ["localhost", "127.0.0.1"].includes(globalThis.location?.hostname)) void checkHelper();
   on(window, "pagehide", persist);
   return { scopeChanged, addManualTerm, focusManual: () => contentTools?.focusManual(),

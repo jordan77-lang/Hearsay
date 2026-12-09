@@ -1,0 +1,4 @@
+project_id = "hearsay"
+
+[functions.hearsay-ai]
+verify_jwt = true
