@@ -21,9 +21,10 @@ export async function undoDictionaryChange(api, storage, scope, course) {
   const history = dictionaryHistory(storage, scope, course);
   const change = history.at(-1);
   if (!change) throw new Error("No saved dictionary change to undo for this course.");
-  const current = cleanHistoryRows(await api.fetchEntryRecords(course));
+  const snapshot = await api.fetchEntryRecords(course);
+  const current = cleanHistoryRows(snapshot);
   if (JSON.stringify(current) !== JSON.stringify(change.after)) throw new Error("The course dictionary changed since this edit. Reload and review it before undoing.");
-  await api.saveEntryRecords(course, change.before);
+  await api.saveEntryRecords(course, change.before, snapshot);
   history.pop();
   try { storage.setItem(key(scope, course), JSON.stringify(history)); }
   catch { /* Remote undo succeeded even if browser storage is unavailable. */ }

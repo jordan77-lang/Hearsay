@@ -50,6 +50,9 @@ test("automatic script paste always keeps numeric scripts, with no opt-out or pl
   input.value = ""; input.selectionStart = input.selectionEnd = 0;
   assert.equal(paste("", '<p>H<sub>2</sub>O</p><p>10<sup>-3</sup></p>').defaultPrevented, true);
   assert.equal(input.value, "H₂O\n10⁻³");
+  input.value = ""; input.selectionStart = input.selectionEnd = 0;
+  assert.equal(paste("xn + 1 and vinit", '<p>x<sup>n <span>+ 1</span></sup> and v<sub>init</sub></p>').defaultPrevented, true);
+  assert.equal(input.value, "x^{n + 1} and v_{init}");
   assert.equal(env.root.querySelector("script"), null);
   binding.destroy();
 });

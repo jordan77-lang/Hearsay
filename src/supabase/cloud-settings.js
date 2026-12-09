@@ -3,7 +3,7 @@
 /**
  * @param {{ url?: string, anonKey?: string, onSave: (cfg: { url: string, anonKey: string }) => void, onClear?: () => void }} opts
  */
-export function openCloudSettingsModal({ url = "", anonKey = "", onSave, onClear }) {
+export function openCloudSettingsModal({ url = "", anonKey = "", onAuthorize, onSave, onClear }) {
   const initialUrl = url.trim().replace(/\/+$/, ""), initialKey = anonKey.trim();
   const hasSaved = Boolean(initialUrl && initialKey);
   const overlay = document.createElement("div");
@@ -62,7 +62,8 @@ export function openCloudSettingsModal({ url = "", anonKey = "", onSave, onClear
   saveButton.addEventListener("click", async () => {
     const nextUrl = urlInput.value.trim().replace(/\/+$/, "");
     const nextKey = keyInput.value.trim();
-    if (hasSaved && nextUrl === initialUrl && nextKey === initialKey) { close(); return; }
+    const unchanged = hasSaved && nextUrl === initialUrl && nextKey === initialKey;
+    if (unchanged && !onAuthorize) { close(); return; }
     if (!nextUrl || !nextKey) {
       showError("Project URL and anon key are both required.");
       return;
@@ -73,10 +74,12 @@ export function openCloudSettingsModal({ url = "", anonKey = "", onSave, onClear
     }
     try {
       saveButton.disabled = true;
+      if (onAuthorize) await onAuthorize({ url: nextUrl, anonKey: nextKey });
+      if (unchanged) { close(); return; }
       await onSave({ url: nextUrl, anonKey: nextKey });
       close();
-    } catch {
-      showError("Could not save the connection. Check whether this browser allows site storage, then try again.");
+    } catch (error) {
+      showError(onAuthorize && error.message ? error.message : "Could not save the connection. Check whether this browser allows site storage, then try again.");
       saveButton.disabled = false;
     }
   });

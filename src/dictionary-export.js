@@ -48,13 +48,14 @@ export function jawsExportPattern(text) {
  * subscripts), keeping any deliberate leading/trailing spaces, one entry per
  * pattern, sorted case-insensitively as JAWS saves them.
  */
-export function jawsSbakRows(rows) {
+export function jawsSbakRows(rows, { skipped } = {}) {
   const out = [], seen = new Set();
   for (const row of rows) {
     const raw = String(row?.text ?? ""), core = jawsExportPattern(raw);
-    if (!core) continue;
+    if (!core) { skipped?.push({ text: raw.trim() || "Empty term", reason: "no written term" }); continue; }
     const text = `${raw.match(/^\s*/)[0]}${core}${raw.match(/\s*$/)[0]}`;
-    if (seen.has(text) || !String(row?.substitution ?? "").trim()) continue;
+    if (seen.has(text)) { skipped?.push({ text: raw, reason: "duplicate JAWS pattern" }); continue; }
+    if (!String(row?.substitution ?? "").trim()) { skipped?.push({ text: raw, reason: "no spoken reading" }); continue; }
     seen.add(text);
     out.push({ text, substitution: String(row.substitution), ignore_case: normalizeIgnoreCase(row.ignore_case) });
   }

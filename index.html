@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>HearSay · Chrome extension</title>
+    <title>HearSay · Course pronunciation review</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext x='50%25' y='50%25' dominant-baseline='central' text-anchor='middle' font-size='22'%3E%E2%99%AA%3C/text%3E%3C/svg%3E" />
     <script src="src/theme-init.js"></script>
     <link rel="stylesheet" href="src/ui.css" />
@@ -12,17 +12,19 @@
     <div id="hs-nav"></div>
     <main class="hs-landing">
       <header class="hs-landing-hero">
-        <h1 class="ss-title hs-landing-title">HearSay for Chrome</h1>
+        <h1 class="ss-title hs-landing-title">Check how course content will read aloud</h1>
         <p class="ss-sub hs-landing-lead">
-          Work beside your course page. The extension opens HearSay in Chrome's side panel, so you can capture text from Canvas, Google Docs or any web page, listen to it, and add pronunciations to your class dictionary without leaving the page.
+          Import or paste a passage, compare spoken readings, and build a JAWS pronunciation dictionary for your class.
         </p>
         <p class="hs-landing-download">
-          <a class="ss-btn primary" href="download/hearsay-chrome-extension.zip" download>Download the Chrome extension (.zip)</a>
+          <a class="ss-btn primary" href="workspace/#review">Open HearSay</a>
+          <a class="ss-btn" href="workspace/?sample=1#review">Try a sample passage</a>
         </p>
       </header>
 
       <section class="hs-landing-install" aria-labelledby="hs-chrome-install">
-        <h2 id="hs-chrome-install" class="hs-landing-section-title">Install</h2>
+        <h2 id="hs-chrome-install" class="hs-landing-section-title">Capture text with the Chrome extension</h2>
+        <p class="ss-sub">Use the side panel beside a course page in Canvas, Google Docs, or Chrome.</p>
         <ol class="hs-landing-steps">
           <li>Download <a href="download/hearsay-chrome-extension.zip">hearsay-chrome-extension.zip</a>.</li>
           <li>Extract the zip to a folder you will keep (for example <code>Documents/HearSay-extension</code>). The folder must contain <code>manifest.json</code> at the top level.</li>
@@ -37,9 +39,9 @@
         <ol class="hs-landing-steps">
           <li>Open the course page and select the text you want to check.</li>
           <li>Click the HearSay icon to open the side panel and choose your class.</li>
-          <li>Choose <b>Pull from page</b>, then listen, get AI suggestions, and add pronunciations as on the website.</li>
+          <li>Choose <b>Pull selection</b> or <b>Pull page text</b>, then listen and review pronunciations.</li>
         </ol>
-        <p class="ss-sub">Prefer the website? <a href="workspace/">Open HearSay</a>. A Safari extension is coming later.</p>
+        <p class="ss-sub">Use Team sign-in for AI suggestions in the website or side panel. For Google Docs, paste the selection or import a Word export.</p>
       </section>
     </main>
     <script type="module">

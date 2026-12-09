@@ -39,6 +39,11 @@ test("hosted AI allows published-site preflights and rejects unauthenticated and
   const preflight = await handle(request("status", { method: "OPTIONS" }));
   assert.equal(preflight.status, 204);
   assert.equal(preflight.headers.get("Access-Control-Allow-Origin"), PUBLISHED_ORIGIN);
+  const extensionOrigin = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+  const extensionPreflight = await handle(request("status", { method: "OPTIONS", origin: extensionOrigin }));
+  assert.equal(extensionPreflight.status, 204);
+  assert.equal(extensionPreflight.headers.get("Access-Control-Allow-Origin"), extensionOrigin);
+  assert.equal((await handle(request("analyze", { origin: extensionOrigin }))).status, 401);
   assert.equal((await handle(request("status", { method: "OPTIONS", origin: "https://other.example" }))).status, 403);
   for (const [token, status] of [[undefined, 401], ["invalid", 401], ["other-author", 403]]) {
     const response = await handle(request("analyze", { token, body: JSON.stringify({ text: source }) }));

@@ -60,7 +60,7 @@ export function mountDocumentImport(container, { onAnalyze, onUseText, isBusy = 
       text = complete;
       if (direct) {
         // Straight into the text box; a short line says what was loaded and left out.
-        const loaded = onUseText(text, { kind, name: file.name || "", warnings: result.warnings });
+        const loaded = onUseText(text, { kind, name: file.name || "", warnings: result.warnings, blocks: result.blocks });
         $("status").textContent = loaded === false ? "" : [`Loaded ${file.name || kind} (${text.length.toLocaleString()} characters). Nothing has been sent.`, ...result.warnings].join(" ");
         return;
       }

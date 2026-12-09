@@ -27,6 +27,23 @@ export function splitDocumentSections(blocks, limit = 12000) {
   flush(); return sections;
 }
 
+// Offsets refer to the same full text shown in the workspace textarea.
+export function documentReviewSections(kind, blocks) {
+  const sections = [];
+  let offset = 0;
+  for (const block of blocks) {
+    const end = offset + block.text.length;
+    const heading = kind === "DOCX" ? /^#{1,6} ([^\n]+)/.exec(block.text)?.[1] : null;
+    if (kind === "PDF" || heading || !sections.length || end - sections.at(-1).start > 12000) {
+      sections.push({ label: heading || (kind === "PDF" || offset ? block.label : "Start of document"), start: offset, end });
+    } else {
+      sections.at(-1).end = end;
+    }
+    offset = end + 2;
+  }
+  return sections;
+}
+
 export async function extractDocxText(buffer, { Zip, Parser = globalThis.DOMParser } = {}) {
   const zip = await Zip.loadAsync(buffer);
   async function xmlFile(path, required = false) {

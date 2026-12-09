@@ -26,12 +26,22 @@ export function setupDom({ connected = false } = {}) {
     const parsed = new URL(url), table = parsed.pathname.split("/").at(-1), method = options.method ?? "GET";
     const course = parsed.searchParams.get("class_slug")?.replace(/^eq\./, "") ?? "chem113";
     if (method !== "GET" && failWrites) return new Response("offline", { status: 503 });
+    if (parsed.pathname.endsWith("/rpc/hearsay_save_class_entries") && method === "POST") {
+      const { p_class_slug: slug, p_expected_rows: expected, p_new_rows: next } = JSON.parse(options.body);
+      const snapshot = (rows.get(slug) || []).map(({ text, substitution, app, ignore_case, note, position }) =>
+        ({ text, substitution, app: app ?? "All Apps", ignore_case: ignore_case ?? "Yes", note: note ?? "", position: position ?? null }));
+      if (JSON.stringify(expected) !== JSON.stringify(snapshot)) return Response.json({ code: "PT409" }, { status: 409 });
+      rows.set(slug, next.map(row => ({ class_slug: slug, ...row })));
+      return Response.json(next.length);
+    }
     if (table === "classes") return Response.json(classes);
     if (table === "entries") {
       if (method === "DELETE") { rows.set(course, []); return new Response(null, { status: 204 }); }
       if (method === "POST") { const body = JSON.parse(options.body); rows.set(body[0].class_slug, body); return new Response(null, { status: 204 }); }
       if (parsed.searchParams.get("limit") === "0") return Response.json([]);
-      return Response.json(parsed.searchParams.get("class_slug")?.startsWith("neq.") ? [...rows.values()].flat() : rows.get(course) || []);
+      const result = parsed.searchParams.get("class_slug")?.startsWith("neq.") ? [...rows.values()].flat() : rows.get(course) || [];
+      const offset = Number(parsed.searchParams.get("offset") || 0), limit = Number(parsed.searchParams.get("limit") || result.length);
+      return Response.json(result.slice(offset, offset + limit));
     }
     return Response.json([]);
   };

@@ -1,6 +1,6 @@
 // Assemble static files for GitHub Pages into _site/
-import { cpSync, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { execSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { join, relative } from "node:path";
 import { isReleasePath } from "./release-scope.mjs";
 
@@ -10,8 +10,9 @@ const OUT = join(ROOT, "_site");
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
-execSync("npm run pack:extension", { stdio: "inherit", cwd: ROOT });
-execSync("npm run build:user-guide", { stdio: "inherit", cwd: ROOT });
+for (const script of ["build-vendor.mjs", "pack-extension.mjs", "build-user-guide.mjs"]) {
+  execFileSync(process.execPath, [join(ROOT, "tools", script)], { stdio: "inherit", cwd: ROOT });
+}
 
 for (const item of ["index.html", "playground", "mathsay", "dictionary", "lab", "workspace", "src", "download", "docs"]) {
   if (!isReleasePath(item)) continue;
@@ -27,6 +28,8 @@ if (!existsSync(extensionZip)) {
   process.exit(1);
 }
 console.log(`Extension zip ready for Pages: ${extensionZip} (${statSync(extensionZip).size} bytes)`);
+const { version } = JSON.parse(readFileSync(join(ROOT, "manifest.json"), "utf8"));
+writeFileSync(join(OUT, "download", "extension-release.json"), JSON.stringify({ version }) + "\n");
 
 // Optional Supabase config for read-only auto-load (anon key only — safe to publish with RLS).
 const url = process.env.HEARSAY_SUPABASE_URL?.trim();

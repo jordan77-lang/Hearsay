@@ -291,6 +291,21 @@ test("scientific notation can be edited, approved and saved as a chosen exact ex
   env.mounted.destroy();
 });
 
+test("a subscript proposal requires exact-text approval before saving", async () => {
+  const text = "Compare T₂ and T₃.", term = "T₂", reading = "T sub two";
+  const env = await setup([{ term, spoken: reading, evidence: text, reason: "Check the index.", action: "dictionary" }]);
+  const { $, edit } = env;
+  edit("#hs-ai-source", text); $("#hs-ai-analyze").click(); await flush();
+  $("[data-action='approve'][data-index='0']").click();
+  assert.match($("#hs-ai-status").textContent, /exact expression before approving/);
+  $("[data-exact-text='0']").checked = true;
+  $("[data-exact-text='0']").dispatchEvent(new Event("change", { bubbles: true }));
+  $("[data-action='approve'][data-index='0']").click();
+  $("#hs-ai-save").click(); await flush();
+  assert.deepEqual(env.rows.get("chem113").map(({ text, substitution, ignore_case }) => [text, substitution, ignore_case]), [[term, reading, "No"]]);
+  env.mounted.destroy();
+});
+
 test("older scientific review drafts gain controls without another analysis or auto approval", async () => {
   const env = await setup();
   const text = "Use 8.314 × 10⁻³.";

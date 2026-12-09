@@ -1,6 +1,6 @@
 {
   "name": "hearsay",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "HearSay — authoring assistant that helps course authors make Canvas content pronounceable by screen readers without requiring students to edit personal dictionaries.",
   "type": "module",
@@ -16,7 +16,9 @@
     "pull:dict": "node tools/pull-dictionary-from-supabase.mjs",
     "sync:dict": "node tools/sync-combined-dictionary.mjs",
     "pack:extension": "node tools/build-vendor.mjs && node tools/pack-extension.mjs",
-    "build:pages": "node tools/build-vendor.mjs && node tools/build-pages.mjs",
+    "check:extension": "node tools/check-extension-release.mjs",
+    "setup:hooks": "node tools/setup-release-hook.mjs",
+    "build:pages": "node tools/build-pages.mjs",
     "build:user-guide": "node tools/build-vendor.mjs && node tools/build-user-guide.mjs"
   },
   "license": "MIT",

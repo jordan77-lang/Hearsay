@@ -32,32 +32,52 @@ export function numericSuperscriptsFromClipboard(plain, html, Parser = globalThi
   return numericScriptsFromClipboard(plain, html, { Parser });
 }
 
-export function numericScriptsFromClipboard(plain, html, { Parser = globalThis.DOMParser, includeSubscripts = false } = {}) {
+export function numericScriptsFromClipboard(plain, html, { Parser = globalThis.DOMParser, includeSubscripts = false, includeLetters = false } = {}) {
   if (!plain || !html || !Parser) return null;
   const doc = clipboardDocument(html, Parser);
   const htmlCharacters = [];
-  function visit(node, script = "") {
+  let nextRun = 0;
+  function visit(node, script = "", run = 0) {
     if (node.nodeType === 3) {
-      for (const char of node.textContent) if (!/\s/u.test(char)) htmlCharacters.push({ char, script });
+      for (const char of node.textContent) if (!/\s/u.test(char)) htmlCharacters.push({ char, script, run });
       return;
     }
     const tag = node.nodeName?.toLowerCase();
     if (["script", "style", "head", "iframe", "object", "embed"].includes(tag)) return;
     const style = node.getAttribute?.("style") || "";
     const vertical = /vertical-align\s*:\s*(super|sub|baseline)\b/i.exec(style)?.[1]?.toLowerCase();
-    const active = vertical ? (vertical === "baseline" ? "" : vertical) : tag === "sup" ? "super" : tag === "sub" ? "sub" : script;
-    for (const child of node.childNodes || []) visit(child, active);
+    const ownScript = vertical || (tag === "sup" ? "super" : tag === "sub" ? "sub" : "");
+    const active = ownScript === "baseline" ? "" : ownScript || script;
+    const activeRun = active && ownScript ? ++nextRun : run;
+    for (const child of node.childNodes || []) visit(child, active, activeRun);
   }
   visit(doc.body?.childNodes.length ? doc.body : doc.documentElement);
   const characters = [...plain], positions = [];
   characters.forEach((char, index) => { if (!/\s/u.test(char)) positions.push(index); });
   if (positions.length !== htmlCharacters.length) return null;
+  if (positions.some((position, index) => characters[position] !== htmlCharacters[index].char)) return null;
   let preserved = 0;
-  for (let index = 0; index < positions.length; index++) {
-    const position = positions[index], htmlChar = htmlCharacters[index];
-    if (characters[position] !== htmlChar.char) return null;
-    const map = htmlChar.script === "super" ? raised : includeSubscripts && htmlChar.script === "sub" ? lowered : null;
-    if (map?.[htmlChar.char]) { characters[position] = map[htmlChar.char]; preserved++; }
+  for (let index = 0; index < positions.length;) {
+    const start = index;
+    const { script, run } = htmlCharacters[start];
+    const map = script === "super" ? raised : includeSubscripts && script === "sub" ? lowered : null;
+    index++;
+    if (!map) continue;
+    while (index < positions.length && htmlCharacters[index].script === script && htmlCharacters[index].run === run) index++;
+    const offset = positions[start];
+    const end = positions[index - 1] + 1;
+    const scriptText = characters.slice(offset, end).join("");
+    const hasLetters = /\p{L}/u.test(scriptText);
+    if (includeLetters && hasLetters && /^[\p{L}\p{M}\d+−() -]+$/u.test(scriptText)) {
+      characters.fill("", offset, end);
+      characters[offset] = (script === "super" ? "^{" : "_{") + scriptText + "}";
+      preserved += index - start;
+    } else if (!includeLetters || !hasLetters) {
+      for (let position = offset; position < end; position++) {
+        const converted = map[characters[position]];
+        if (converted) { characters[position] = converted; preserved++; }
+      }
+    }
   }
   return preserved ? { text: characters.join(""), preserved } : null;
 }

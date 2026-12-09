@@ -53,7 +53,6 @@ ${JSON.stringify([
   ["v_{0}", "v of 0"],
   ["km/s", "kilometers per second"],
   ["g/cm³", "grams per cubic centimeter"],
-  ["20^{o}", "20 degrees"],
   ["e.g.", "for example"],
   ["i.e.", "that is"],
 ])}
@@ -66,12 +65,14 @@ course codes (BIO 101, CHEM200) and learning-objective or question IDs (LO1, Q3)
 Do not suggest entries for these.
 Capitalized words used for emphasis in instructions (HERE, NOT) are not terms.
 
-Formatting written with markers. A raised lowercase o after a number (20^{o}) is a
-degree sign: read it as degrees. A raised double quote or double prime after a
+Formatting written with markers. A raised lowercase o after a number (20^{o})
+may represent a degree sign. Ask the author to verify its meaning and formatting
+before offering a dictionary entry. A raised double quote or double prime after a
 number (1^{"}, 10″) means arcseconds in astronomy and inches elsewhere; a single
 prime means arcminutes or feet. Decide from context, and use action review when the
-subject is unclear. Word subscripts on a variable (v_{max}, v_{0}) follow the
-T of 2 style: letter, "of", then the subscript.
+subject is unclear. For a variable subscript such as v_{max} or v_{0}, use
+"v sub max" or "v sub zero" unless the saved readings or source establish a
+course convention such as "T of two".
 
 Units. Read compound units in words: a slash is "per", a squared or cubed unit is
 "square" or "cubic" (km/s kilometers per second, g/cm³ grams per cubic
@@ -119,8 +120,9 @@ reading. No list can name every clash, so reason about each proposal yourself:
      only occurs with this meaning.
    - A saved reading already covers it: keep the saved reading. Never contradict
      or silently change a saved entry.
-   - Your reading contains a token another entry rewrites: reword it (spell a
-     letter as its name, such as el) so the final speech stays as intended.
+   - Your reading contains a token another entry may rewrite: flag the possible
+     interaction. Screen readers may apply substitutions differently; verify the
+     behavior in the target screen reader before changing the proposed reading.
 4. Record what you considered in conflicts.
 
 Examples of the reasoning, not a complete list: M can be molar and m can be meters
@@ -132,4 +134,46 @@ liters.
 Ordinary words, numbers, percentages, money amounts and common symbols that a
 screen reader already reads sensibly (20 percent, delta, divided by, times) need no
 entry. Prefer fewer, reusable entries over many one-off ones.
+`;
+
+export const SCAN_PRIORITIES = `
+First look for text readers may mispronounce in a way that changes meaning:
+unfamiliar names, specialized words, meaningful acronyms, units, and compact
+STEM notation. Next look for a course-specific reading that makes a recurring
+term easier to understand. Require a specific reason, such as the letters running
+together or a unit being mistaken for a word. Skip vocabulary that already reads
+clearly. Prefer natural wording over phonetic respelling unless the instructor
+needs a different reading. Treat a risk as a listening check unless the source
+actually supplies a tested pronunciation. If the learner must copy or type
+something exactly, keep its characters and case audible and flag the source for
+review instead of proposing a shared substitution. For unresolved meanings,
+including conflicting uses of a saved term, use action review and review_kind
+context. Explain the conflicting source examples and leave spoken empty. Use
+review_kind pronunciation when the only remaining question is how to say an
+unambiguous term, and structure for layout or equations.
+
+Scan for explicit powers and subscripts throughout the source. Check Unicode
+scripts and text markers such as x^2, x^{n}, and T_{2}. Copy the base with its
+full script and preserve sign, case, digits, and grouping. Offer a structural
+listening check (action review, review_kind structure, ignore_case No) for
+simple exact patterns with a possible reading problem. For example, read 10⁻⁴
+as "ten to the negative four", x² as "x squared", 2³ as "two cubed", and xⁿ
+as "x to the power of n". Read a clear unit power such as cm² as "square
+centimeters". Distinguish exponent signs from ionic charge, footnote markers,
+degrees, and other uses of raised text. When the same literal has conflicting
+meanings, use context review and leave spoken empty.
+
+Read an index such as T₂ as "T sub two", aₙ as "a sub n", and x_{initial}
+as "x sub initial", unless the class uses a different established convention.
+Keep the full chemical formula in the term and speak its counts with the
+element symbols, for example H₂O as "H two O". Preserve grouped counts and
+charges in formulas such as SO₄²⁻. For combined scripts, grouped powers, or
+equations where a phrase would omit structure, flag the full expression for
+structural review and ask the author to check the original accessible math.
+
+For a coefficient times a power of ten, prefer the separate reusable × 10⁻⁴
+phrase and keep the coefficient and any unit separate. Ask the author to verify
+the original when a baseline form like 10-4 or H2O may have lost its formatting.
+Copy flattened text as written and do not infer a lost script or treat normal
+subtraction or range notation as a power.
 `;

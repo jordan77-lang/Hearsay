@@ -4,6 +4,7 @@ import { AI_TEXT_LIMIT } from "./core/ai-dictionary.js";
 import { reviewSpeechWithMap } from "./core/review-speech.js";
 import { speakQueued, cancelSpeech, toggleSpeechPause, subscribeSpeechPauseState, subscribeSpeechState, isSpeechActive } from "./speech.js";
 import { pullTextFromActiveTab, pullSourceLabel } from "./extension/pull-from-tab.js";
+import { requestExtensionSiteAccess } from "./extension/permissions.js";
 
 // The word at a caret offset. Whitespace-delimited, so notation such as kJ/mol
 // or CuSO₄·5H₂O stays one word; surrounding quotes, sentence punctuation and
@@ -42,23 +43,29 @@ const SCOPES = {
 //  - captureHost: above the text box (extension page capture, source details)
 //  - host: below the text box (hint, add term, recovery)
 export function mountContentReviewTools(host, { listenHost = host, cellsHost = host, captureHost = host, extension, sourceInput: source, getState, changed, addTerm, getPreview, status, isBusy, getLegacyScope, getCourseId, onSelectionChange = () => {} }) {
-  captureHost.insertAdjacentHTML("beforeend", `${extension ? '<div class="hs-review-actions hs-content-capture"><label>Capture action <select id="hs-content-capture-mode" class="ss-btn"><option value="replace">Replace passage</option><option value="append">Append selection</option></select></label><button type="button" id="hs-content-pull" class="ss-btn">Pull from page</button></div>' : ""}
+  captureHost.insertAdjacentHTML("beforeend", `${extension ? `<div class="hs-review-actions hs-content-capture"><label>Capture action <select id="hs-content-capture-mode" class="ss-btn"><option value="replace">Replace passage</option><option value="append">Append selection</option></select></label><button type="button" id="hs-content-pull" class="ss-btn">Pull selection</button><button type="button" id="hs-content-pull-page" class="ss-btn">Pull page text</button></div>
+    <details class="hs-content-capture-help"><summary>Embedded editor access</summary><p class="ss-sub">Allow the embedded editor’s site only if its selection is blocked. For Google Docs, paste the selection or import a Word export.</p>
+    <label for="hs-content-editor-url">Embedded editor address</label><input type="url" class="ss-input" id="hs-content-editor-url" placeholder="https://example.edu" />
+    <button type="button" class="ss-btn" id="hs-content-allow-editor">Allow this site</button></details>` : ""}
     <p id="hs-content-source-details" class="ss-sub"></p>`);
   listenHost.insertAdjacentHTML("beforeend", `<button type="button" id="hs-content-add" class="ss-btn hs-add-term" hidden>+ Add term</button>
+    <button type="button" id="hs-content-type-term" class="ss-btn" aria-controls="hs-content-manual-form" aria-expanded="false">Type a term</button>
     <div class="hs-listen" role="group" aria-labelledby="hs-content-listen-label">
       <label for="hs-content-scope" id="hs-content-listen-label" class="hs-listen-label">Listen to</label>
       <select id="hs-content-scope" class="ss-btn">${Object.entries(SCOPES).map(([value, { label }]) => `<option value="${value}"${value === "sentence" ? " selected" : ""}>${label}</option>`).join("")}</select>
     </div>`);
   cellsHost.insertAdjacentHTML("beforeend", `<div class="hs-speech" role="group" aria-labelledby="hs-content-position">
-      <div class="hs-speech-top"><p id="hs-content-position" class="hs-speech-where"></p></div>
+      <div class="hs-speech-top"><p id="hs-content-position" class="hs-speech-where"></p><div class="hs-speech-steps"><button type="button" class="ss-btn hs-step" id="hs-content-previous" data-step="-1" aria-label="Previous sentence">‹</button><button type="button" class="ss-btn hs-step" id="hs-content-next" data-step="1" aria-label="Next sentence">›</button></div></div>
       <div class="hs-speech-cells">
-        <div class="hs-speech-col"><p class="hs-speech-caption"><span class="hs-diff-symbol">Read differently by default JAWS</span></p><div class="hs-speech-cell" data-voice="default"><div class="hs-speech-head"><span class="hs-speech-label" id="hs-content-default-label">Default</span><div class="hs-speech-controls"><button type="button" class="ss-btn hs-play" id="hs-content-hear-default" data-label="▶ Play" aria-describedby="hs-content-default-label">▶ Play</button><div class="hs-speech-steps"><button type="button" class="ss-btn hs-step" id="hs-content-previous" data-step="-1" aria-label="Previous sentence" title="Previous">‹</button><button type="button" class="ss-btn hs-step" id="hs-content-next" data-step="1" aria-label="Next sentence" title="Next">›</button></div></div></div><p id="hs-content-current"></p></div></div>
-        <div class="hs-speech-col"><p class="hs-speech-caption"><span class="hs-diff-course">Changed by your class dictionary</span></p><div class="hs-speech-cell" data-voice="class"><div class="hs-speech-head"><span class="hs-speech-label" id="hs-content-class-label">Dictionary</span><div class="hs-speech-controls"><button type="button" class="ss-btn hs-play" id="hs-content-hear-class" data-label="▶ Play" aria-describedby="hs-content-class-label">▶ Play</button><div class="hs-speech-steps"><button type="button" class="ss-btn hs-step" data-step="-1" aria-label="Previous sentence" title="Previous">‹</button><button type="button" class="ss-btn hs-step" data-step="1" aria-label="Next sentence" title="Next">›</button></div></div></div><p id="hs-content-proposed"></p></div></div>
+        <div class="hs-speech-col"><p class="hs-speech-caption"><span class="hs-diff-symbol">Differs from the written text</span></p><div class="hs-speech-cell" data-voice="default"><div class="hs-speech-head"><span class="hs-speech-label">Estimated JAWS reading</span><button type="button" class="ss-btn hs-play" id="hs-content-hear-default" data-label="▶ Play" aria-label="Play estimated JAWS reading">▶ Play</button></div><p id="hs-content-current"></p></div></div>
+        <div class="hs-speech-col"><p class="hs-speech-caption"><span class="hs-diff-course">Changed by your class dictionary</span></p><div class="hs-speech-cell" data-voice="class"><div class="hs-speech-head"><span class="hs-speech-label">Class dictionary preview</span><button type="button" class="ss-btn hs-play" id="hs-content-hear-class" data-label="▶ Play" aria-label="Play class dictionary preview">▶ Play</button></div><p id="hs-content-proposed"></p></div></div>
       </div>
     </div>`);
-  host.hidden = true;
   host.innerHTML = `<section aria-label="Add terms">
-    <label for="hs-content-manual">Term to add</label><input id="hs-content-manual" class="ss-input" maxlength="160" /><button id="hs-content-adjust" type="button" class="ss-btn" hidden>Adjust selected text</button>
+    <div id="hs-content-manual-form" class="hs-manual-term-form" hidden>
+      <label for="hs-content-manual">Term to add</label><input id="hs-content-manual" class="ss-input" maxlength="160" />
+      <button id="hs-content-add-typed" type="button" class="ss-btn">Add to review</button>
+    </div>
     <details id="hs-content-recovery" hidden><summary>Recover previous Lab work</summary><p class="ss-sub">Your previous Lab data is kept. Choose a passage or term to bring into this shared review; current work is not replaced automatically.</p><label>Previous passage section <select id="hs-content-recovery-section" class="ss-btn"></select></label><textarea id="hs-content-recovery-preview" class="ss-input" rows="4" readonly aria-label="Previous Lab passage"></textarea><button type="button" id="hs-content-recover-source" class="ss-btn">Use previous passage section</button><div id="hs-content-recovery-terms"></div></details></section>`;
   const $ = id => host.querySelector(`#hs-content-${id}`) || listenHost.querySelector(`#hs-content-${id}`) || cellsHost.querySelector(`#hs-content-${id}`) || captureHost.querySelector(`#hs-content-${id}`);
   const listeners = [];
@@ -145,6 +152,8 @@ export function mountContentReviewTools(host, { listenHost = host, cellsHost = h
       play.classList.toggle("is-playing", active && !paused);
       play.classList.toggle("is-paused", active && paused);
       play.textContent = active ? (paused ? "▶ Resume" : "Pause") : play.dataset.label;
+      const reading = play === $("hear-default") ? "estimated JAWS reading" : "class dictionary preview";
+      play.setAttribute("aria-label", `${active ? paused ? "Resume" : "Pause" : "Play"} ${reading}`);
       play.setAttribute("aria-pressed", String(active && !paused));
     }
   }
@@ -249,7 +258,7 @@ export function mountContentReviewTools(host, { listenHost = host, cellsHost = h
     while (j > 0 && !space(text[j - 1])) j--;
     return j;
   }
-  // ‹ › sit under each cell's Play button; both pairs share the same state.
+  // One pair steps through the source for both preview readings.
   function updateSteps() {
     const scope = $("scope").value, state = getState(), none = !passages.length || isBusy();
     const unit = scope === "word" ? "word" : "sentence";
@@ -343,8 +352,14 @@ export function mountContentReviewTools(host, { listenHost = host, cellsHost = h
   on($("manual"), "input", () => { getState().manualWritten = $("manual").value; changed(); });
   on($("manual"), "keydown", event => { if (event.key === "Enter") { event.preventDefault(); add(); } });
   on($("add"), "click", add);
+  on($("add-typed"), "click", add);
+  function showManual(open) {
+    $("manual-form").hidden = !open;
+    $("type-term").setAttribute("aria-expanded", String(open));
+    if (open) $("manual").focus();
+  }
+  on($("type-term"), "click", () => showManual($("manual-form").hidden));
   on(source, "mouseup", rememberSelection); on(source, "keyup", rememberSelection);
-  on($("adjust"), "click", () => { if (selected.trim()) add(); else { $("manual").focus(); status("Highlight text in the text box, or type the word or phrase."); } });
   function refresh() {
     const state = getState();
     if (state.source !== lastSource) { select(""); caret = null; passages = splitReviewPassages(state.source); lastSource = state.source; }
@@ -352,21 +367,25 @@ export function mountContentReviewTools(host, { listenHost = host, cellsHost = h
     $("manual").value = state.manualWritten || ""; $("manual").disabled = isBusy(); $("add").disabled = isBusy();
     renderCells();
     $("source-details").textContent = /^(From \S+ file|\S+ · Complete extracted text)$/.test(state.sourceDetails || "") ? "" : state.sourceDetails || "";
-    if (extension) $("pull").disabled = isBusy() || pullBusy;
+    if (extension) {
+      $("pull").disabled = isBusy() || pullBusy;
+      $("pull-page").disabled = isBusy() || pullBusy || $("capture-mode").value === "append";
+    }
   }
   for (const button of cellsHost.querySelectorAll(".hs-step[data-step]")) on(button, "click", () => step(Number(button.dataset.step)));
   on($("scope"), "change", () => { if (!playingButton) clearHighlight(); renderCells(); });
   on($("hear-default"), "click", () => hear(false));
   on($("hear-class"), "click", () => hear(true));
   const unsubscribePause = subscribeSpeechPauseState(isPaused => { if (destroyed) return; paused = isPaused; if (playingButton) showPlaying(playingButton); });
-  if (extension) on($("pull"), "click", async () => {
+  async function pull(mode) {
     if (isBusy() || pullBusy) return; pullBusy = true; refresh(); status("Reading the source page…");
     const startedState = getState();
+    const append = mode === "selection" && $("capture-mode").value === "append";
     try {
-      const capture = await pullTextFromActiveTab();
+      const capture = await pullTextFromActiveTab(globalThis.chrome, mode);
       if (destroyed || startedState !== getState()) return;
       if (!capture.ok) return status(capture.error);
-      const state = getState(), append = $("capture-mode").value === "append";
+      const state = getState();
       if (append && capture.source !== "selection") return status("Select text on the source page before appending.");
       const text = append && state.source ? `${state.source}\n\n${capture.text}` : capture.text;
       if (text.length > AI_TEXT_LIMIT) return status(`The combined content exceeds ${AI_TEXT_LIMIT.toLocaleString("en-US")} characters. Your current content is kept.`);
@@ -374,10 +393,19 @@ export function mountContentReviewTools(host, { listenHost = host, cellsHost = h
       state.source = text; state.sentence = 0;
       state.sourceDetails = `${capture.tabTitle || "Source page"} · ${pullSourceLabel(capture.source)}${capture.truncated ? ` · Truncated from ${Number(capture.totalLength).toLocaleString()} characters; select another section for the rest.` : ""}`;
       source.value = text; source.dispatchEvent(new Event("input", { bubbles: true })); refresh();
-      status("Passage captured. Listen, get AI suggestions, or highlight a term to add.");
+      status("Passage captured. Check the source before listening or asking for AI suggestions.");
     } catch (error) { status(`Capture failed: ${error.message}`); }
     finally { pullBusy = false; if (!destroyed) refresh(); }
-  });
+  }
+  if (extension) {
+    on($("pull"), "click", () => void pull("selection"));
+    on($("pull-page"), "click", () => void pull("body"));
+    on($("capture-mode"), "change", refresh);
+    on($("allow-editor"), "click", async () => {
+      try { await requestExtensionSiteAccess($("editor-url").value); status("Site access granted. Select text in the editor and try Pull selection."); }
+      catch (error) { status(error.message); }
+    });
+  }
   function refreshRecovery() {
     let legacy;
     try { legacy = loadReviewSession(localStorage, getLegacyScope()); } catch { legacy = null; }
@@ -395,7 +423,16 @@ export function mountContentReviewTools(host, { listenHost = host, cellsHost = h
     if (getState().source && getState().source !== text && !window.confirm("Use this previous passage section? Current review decisions remain available until you analyze again.")) return;
     getState().source = text; source.value = text; source.dispatchEvent(new Event("input", { bubbles: true })); refresh();
   });
-  return { refresh, refreshRecovery, focusManual() { source.focus(); status("Highlight the word or phrase in the text, then choose + Add."); },
+  return { refresh, refreshRecovery, focusManual() { showManual(true); },
+    jumpToSentence(index) {
+      const part = passages[index]; if (!part) return;
+      cancelSpeech(); getState().sentence = index; caret = part.start;
+      $("scope").value = "sentence"; select("");
+      source.focus(); source.setSelectionRange?.(part.start, part.start);
+      readingSentence = { start: part.start, end: part.end };
+      readingWord = null; readingDiffs = diffsFor(readingSentence);
+      highlight(); renderCells(); changed();
+    },
     /** The highlighted text in the text box, if any (for AI on a selection). */
     selection: () => selected.trim() ? { text: selected, start: selectedStart } : null,
     destroy() { destroyed = true; resizeWatch?.disconnect(); unsubscribePause(); unsubscribeSpeech(); cancelSpeech(); listeners.forEach(remove => remove()); listenHost.querySelector(".hs-listen")?.remove(); backdrop.remove(); wrap.replaceWith(source); } };

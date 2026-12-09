@@ -54,6 +54,7 @@ export function shouldMergeBundledForClass(classSlug, _classRuleCount = 0) {
 }
 
 const ENTRY_COLUMNS = "class_slug,text,substitution,app,ignore_case,note,position";
+const ENTRY_ORDER = "position.asc,text.asc,substitution.asc,app.asc,ignore_case.asc,note.asc";
 
 const RULE_COLUMNS =
   "class_slug,sort_order,pattern,replacement,case_sensitive,rule_type,comment,updated_at";
@@ -142,13 +143,21 @@ export function createDictionaryApi(config) {
     return entriesTableState;
   }
 
+  async function fetchEntryPages(filterQuery, order = ENTRY_ORDER) {
+    const rows = [], pageSize = 500;
+    const path = `entries?${filterQuery}&order=${order}&select=${ENTRY_COLUMNS}`;
+    for (let offset = 0; ; offset += pageSize) {
+      const page = await client.rest(`${path}&limit=${pageSize}&offset=${offset}`) ?? [];
+      rows.push(...page);
+      if (page.length < pageSize) return rows;
+    }
+  }
+
   async function fetchEntriesForClass(classSlug) {
     const table = await probeEntriesTable();
     if (!table.exists) return null;
     try {
-      const rows = await client.rest(
-        `entries?class_slug=eq.${encodeURIComponent(classSlug)}&order=position.asc&select=${ENTRY_COLUMNS}`,
-      );
+      const rows = await fetchEntryPages(`class_slug=eq.${encodeURIComponent(classSlug)}`);
       const rules = entriesToRuleRows(rows);
       return rules.length ? rules : null;
     } catch (err) {
@@ -164,9 +173,7 @@ export function createDictionaryApi(config) {
     const table = await probeEntriesTable();
     if (!table.exists) return [];
     try {
-      const rows = await client.rest(
-        `entries?class_slug=neq.${encodeURIComponent(COMBINED_COURSE_ID)}&order=class_slug.asc,position.asc&select=${ENTRY_COLUMNS}`,
-      );
+      const rows = await fetchEntryPages(`class_slug=neq.${encodeURIComponent(COMBINED_COURSE_ID)}`, `class_slug.asc,${ENTRY_ORDER}`);
       return entriesToRuleRows(rows);
     } catch (err) {
       if (isMissingTableError(err)) {
@@ -548,16 +555,14 @@ export function createDictionaryApi(config) {
   async function fetchEntryRecords(classSlug) {
     const table = await probeEntriesTable();
     if (!table.exists) return [];
-    const rows = await client.rest(
-      `entries?class_slug=eq.${encodeURIComponent(classSlug)}&order=position.asc&select=${ENTRY_COLUMNS}`,
-    );
-    return (rows ?? []).map((r) => ({
+    const rows = await fetchEntryPages(`class_slug=eq.${encodeURIComponent(classSlug)}`);
+    return rows.map((r) => ({
       text: r.text ?? "",
       substitution: r.substitution ?? "",
       app: r.app ?? "All Apps",
       ignore_case: r.ignore_case ?? "Yes",
       note: r.note ?? "",
-      position: r.position,
+      position: r.position ?? null,
     }));
   }
 
@@ -609,9 +614,7 @@ export function createDictionaryApi(config) {
       );
     }
     const classes = (await fetchClassesWithMeta()).filter((c) => c.slug !== COMBINED_COURSE_ID);
-    const raw = await client.rest(
-      `entries?class_slug=neq.${encodeURIComponent(COMBINED_COURSE_ID)}&order=class_slug.asc,position.asc&select=${ENTRY_COLUMNS}`,
-    );
+    const raw = await fetchEntryPages(`class_slug=neq.${encodeURIComponent(COMBINED_COURSE_ID)}`, `class_slug.asc,${ENTRY_ORDER}`);
     const entriesByClass = {};
     for (const r of raw ?? []) {
       const slug = r.class_slug;
@@ -633,7 +636,7 @@ export function createDictionaryApi(config) {
   }
 
   /** Replace all entries for a class (Dictionary Builder Save Active Class). */
-  async function saveEntryRecords(classSlug, records) {
+  async function saveEntryRecords(classSlug, records, expectedRows) {
     if (classSlug === COMBINED_COURSE_ID) {
       throw new Error('Cannot save rows to "All classes". Pick a specific class.');
     }
@@ -651,31 +654,21 @@ export function createDictionaryApi(config) {
       }))
       .filter((r) => r.text && r.substitution);
 
-    await client.rest(`entries?class_slug=eq.${encodeURIComponent(classSlug)}`, {
-      method: "DELETE",
-    });
-
-    if (!cleaned.length) return { count: 0 };
-
-    const body = cleaned.map((r, i) => ({
-      class_slug: classSlug,
-      text: r.text,
-      substitution: r.substitution,
-      app: r.app,
-      ignore_case: r.ignore_case,
-      note: r.note,
-      position: i + 1,
-    }));
-
-    const chunk = 100;
-    for (let i = 0; i < body.length; i += chunk) {
-      await client.rest("entries", {
+    try {
+      const count = await client.rest("rpc/hearsay_save_class_entries", {
         method: "POST",
-        body: body.slice(i, i + chunk),
-        prefer: "return=minimal",
+        body: {
+          p_class_slug: classSlug,
+          p_expected_rows: expectedRows ?? await fetchEntryRecords(classSlug),
+          p_new_rows: cleaned.map((row, index) => ({ ...row, position: index + 1 })),
+        },
       });
+      return { count };
+    } catch (error) {
+      if (error.message.includes("PT409")) throw new Error("The shared dictionary changed. Refresh class checks and review your draft before saving.");
+      if (error.message.includes("PGRST202")) throw new Error("Safe saving needs a database update. Your draft is kept. Ask your HearSay administrator to apply the atomic save migration.");
+      throw error;
     }
-    return { count: body.length };
   }
 
   async function createCourse({ id, label, description }) {

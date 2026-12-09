@@ -4,6 +4,34 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { AI_TEXT_LIMIT, AI_SUGGESTION_LIMIT, defaultIgnoreCase, validateAiSuggestions, spokenWordingIssue, canEditAiPronunciation, requiresExactTextApproval, reusableScientificReading } from "../src/core/ai-dictionary.js";
 import { analyzeDictionaryText, createAiHandler } from "../tools/createai-api.mjs";
+
+test("explicit powers and subscripts get a literal listening check when the model misses them", async () => {
+  const text = "Compare 10⁻⁴, 10^(-5), 2³, x², xⁿ, T₂, aₙ, x_{initial}, H₂O, CO₂ and cm². " +
+    "Then check 2 × 10⁻³ and 4 × 10⁻³. Avoid guessing about 10-4, C10⁻², Fe³⁺, xᵢ², 20^{o}, and H2O.";
+  const result = await analyzeDictionaryText(text, {
+    configLoader: async () => ({ origin: "https://test.example", token: "fixture", model: "fixture" }),
+    exampleLoader: async () => ({ documents: [] }),
+    fetchImpl: async () => Response.json({ choices: [{ finish_reason: "stop", message: { content: '{"suggestions":[]}' } }] }),
+  });
+  assert.deepEqual(result.suggestions.map(({ term, spoken }) => [term, spoken]), [
+    ["10⁻⁴", "ten to the negative four"], ["10^(-5)", "ten to the negative five"],
+    ["2³", "two cubed"], ["x²", "x squared"], ["xⁿ", "x to the power of n"],
+    ["T₂", "T sub two"], ["aₙ", "a sub n"], ["x_{initial}", "x sub initial"],
+    ["H₂O", "H two O"], ["CO₂", "C O two"], ["cm²", "square centimeters"],
+    ["× 10⁻³", "times ten to the negative three"],
+  ]);
+  assert.ok(result.suggestions.every(item => requiresExactTextApproval(item) && item.ignore_case === "No"));
+  assert.equal(result.suggestions.at(-1).evidence, "2 × 10⁻³");
+});
+
+test("a word inside another word and an ambiguous single-letter reading cannot become AI dictionary entries", () => {
+  const phrase = "The minimum is 4. Let M be mass; the concentration is 0.1 M.";
+  const proposals = ["min", "M"].map((term, index) => ({ term, evidence: phrase, spoken: index ? "molar" : "minutes", reason: "Review", action: index ? "review" : "dictionary", review_kind: "pronunciation" }));
+  const result = validateAiSuggestions({ suggestions: proposals }, phrase);
+  assert.deepEqual(result.suggestions.map(item => item.term), ["M"]);
+  assert.equal(result.suggestions[0].review_kind, "context");
+  assert.equal(canEditAiPronunciation(result.suggestions[0]), false);
+});
 import { mountDictionaryEditor } from "../src/dictionary-editor.js";
 import { setupDom, flush } from "./helpers/review-dom.mjs";
 import { existingPronunciationsForPassage } from "../src/core/ai-review.js";
@@ -187,10 +215,10 @@ test("AI suggestion bounds permit document-sized results and reject oversized li
   assert.throws(() => validateAiSuggestions({ suggestions: [...items, items[0]] }, source), /valid suggestion list/);
 });
 
-test("handmade dictionary style permits atomic variables and bonds, not whole equations or lost fractions", () => {
+test("indexed variables require exact approval while atomic bonds remain editable", () => {
   const examples = [
-    ["q_{calorimeter}", "q of calorimeter", "dictionary"],
-    ["T₂", "T of 2", "dictionary"],
+    ["q_{calorimeter}", "q of calorimeter", "review"],
+    ["T₂", "T of 2", "review"],
     ["O=O", "O double bond O", "dictionary"],
     ["(=)", "open parenthesis double bond close parenthesis", "dictionary"],
     ["N≡N", "N triple bond N", "dictionary"],
@@ -201,6 +229,7 @@ test("handmade dictionary style permits atomic variables and bonds, not whole eq
   const text = examples.map(([term]) => term).join("; ");
   const result = validateAiSuggestions({ suggestions: examples.map(([term, spoken]) => ({ ...suggestion, term, spoken, evidence: text })) }, text);
   assert.deepEqual(result.suggestions.map(item => item.action), examples.map(([, , action]) => action));
+  assert.ok(result.suggestions.slice(0, 2).every(requiresExactTextApproval));
   // Ambiguous chemical contexts stay review-only if that is what the model requests.
   const review = validateAiSuggestions({ suggestions: [{ ...suggestion, term: "O=O", spoken: "", action: "review", evidence: text }] }, text);
   assert.equal(review.suggestions[0].action, "review");
@@ -233,6 +262,20 @@ test("exact numeric entry option excludes equations, units and ambiguous lost fo
   for (const term of ["8.314 × 10-3", "8.314 × 10⁻³ kJ", "R = 8.314 × 10⁻³", "q = mcΔT", "Fe³⁺", "2^(-3", "2^3 + 4"]) {
     assert.equal(requiresExactTextApproval({ term, review_kind: "structure" }), false, term);
   }
+});
+
+test("script proposals preserve context and reject fragments of longer tokens", () => {
+  const text = "H₂O; code C10⁻⁴; Fe³⁺; x_{i}²; x^{n+1}; T₂; V₀; x⁺²";
+  const proposals = ["H₂", "10⁻⁴", "Fe³⁺", "x_{i}²", "x^{n+1}", "T₂", "V₀"].map(term => ({
+    ...suggestion, term, evidence: term, ignore_case: "Yes", review_kind: term === "V₀" ? "context" : "pronunciation",
+  }));
+  const result = validateAiSuggestions({ suggestions: proposals }, text);
+  assert.equal(result.discardedReasons["script was part of a longer token"], 2);
+  assert.deepEqual(result.suggestions.map(({ term, review_kind }) => [term, review_kind]), [
+    ["Fe³⁺", "structure"], ["x_{i}²", "structure"], ["x^{n+1}", "structure"], ["T₂", "structure"], ["V₀", "context"],
+  ]);
+  assert.deepEqual(result.suggestions.map(canEditAiPronunciation), [false, false, false, true, false]);
+  assert.equal(result.suggestions[3].ignore_case, "No");
 });
 
 test("reusable scientific notation retains the actual exponent spelling without the coefficient or unit", () => {

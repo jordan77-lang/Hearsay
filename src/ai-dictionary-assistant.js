@@ -9,31 +9,38 @@ import { requestHostedAi } from "./hosted-ai.js";
 import { PUBLISHED_ORIGIN } from "./site-config.js";
 import { isTeamSignedIn, onTeamSessionChanged } from "./supabase/team-auth.js";
 import { TEAM_SUPABASE } from "./supabase/team-config.js";
+import { openTeamSignIn } from "./supabase/team-signin.js";
 import { bindExponentPaste } from "./exponent-paste.js";
 import { mountDocumentImport } from "./document-import.js";
 import { mountContentReviewTools } from "./content-review-tools.js";
 import { loadReviewSession, splitReviewPassages } from "./core/review-session.js";
 import { plainTextFromClipboardHtml } from "./core/exponent-formatting.js";
+import { documentReviewSections } from "./core/document-text.js";
 
 const esc = value => String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const decisions = { pending: "Not reviewed", approved: "Approved — not saved", skipped: "Skipped", later: "Review later", saved: "Saved" };
 const REVIEW_ITEM_LIMIT = AI_SUGGESTION_LIMIT * 2;
 const textLimitLabel = AI_TEXT_LIMIT.toLocaleString("en-US");
-const blank = () => ({ source: "", analyzedSource: "", suggestions: [], base: [], cursor: 0, view: "focus", diagnostics: "", suggestAlternatives: false, sentence: 0, mode: "focus", manualWritten: "", sourceDetails: "" });
+const samplePassage = "Add 5 mL of H₂O to the sample. Measure 2 kJ/mol at 25 °C. The solution contains 5.00 × 10⁻³ M NaCl.";
+const blank = () => ({ source: "", analyzedSource: "", suggestions: [], base: [], cursor: 0, view: "focus", filter: "all", diagnostics: "", suggestAlternatives: false, sentence: 0, mode: "focus", manualWritten: "", sourceDetails: "", document: null });
 
-export function mountAiDictionaryAssistant(container, { context = "web", getCourse, getCourseLabel = getCourse, getRows, getSavedRows = getRows, onSave, onRefresh, onOpenLab, onUseLabPassage, canSave = () => true, unified = false, helperContainer = null, onReviewChanged = () => {}, getLegacyScope = () => "local", getCourseId = getCourse }) {
+export function mountAiDictionaryAssistant(container, { context = "web", getCourse, getCourseLabel = getCourse, getRows, getSavedRows = getRows, onSave, onRefresh, onOpenLab, onUseLabPassage, canSave = () => true, unified = false, sample = false, helperContainer = null, onReviewChanged = () => {}, getLegacyScope = () => "local", getCourseId = getCourse, useHostedExtension = () => false }) {
   if (!container) return { destroy() {}, scopeChanged() {} };
   let destroyed = false, analyzing = false, saving = false, controller, generation = 0;
   let scope = getCourse(), state = blank();
   let lastRows = "";
   let contentTools = null;
+  let visibleReviewIndexes = [];
   const conflictFixes = new Map(); // suggestion index -> suggested fixes for its listed conflicts
   const extension = context === "extension";
-  const hosted = !extension && globalThis.location?.origin === PUBLISHED_ORIGIN;
+  const usesHostedAi = () => extension ? useHostedExtension() : globalThis.location?.origin === PUBLISHED_ORIGIN;
+  let hosted = usesHostedAi();
+  let needsHostedSignIn = hosted && !isTeamSignedIn(TEAM_SUPABASE.url);
   let helperAvailable = !extension && !unified;
   let helperCheck = 0;
-  const requestAi = hosted ? requestHostedAi : (operation, { signal, body } = {}) =>
-    fetch(helperUrl(`/api/createai/${operation}`, extension), {
+  const requestAi = (operation, { signal, body } = {}) => hosted
+    ? requestHostedAi(operation, { signal, body })
+    : fetch(helperUrl(`/api/createai/${operation}`, extension), {
       method: "POST", signal, headers: body ? { "Content-Type": "application/json" } : undefined, body,
     });
   const listeners = [];
@@ -62,10 +69,17 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
         sentence: Number.isInteger(draft.sentence) ? draft.sentence : 0, mode: draft.mode === "passage" ? "passage" : "focus",
         manualWritten: typeof draft.manualWritten === "string" ? draft.manualWritten.slice(0, 160) : "",
         sourceDetails: typeof draft.sourceDetails === "string" ? draft.sourceDetails : "",
+        filter: ["pending", "conflicts", "later"].includes(draft.filter) ? draft.filter : "all",
+        document: Array.isArray(draft.document?.sections) && draft.document.sections.length && draft.document.sections.every(section =>
+          typeof section.label === "string" && Number.isInteger(section.start) && Number.isInteger(section.end) &&
+          section.start >= 0 && section.start < section.end && section.end <= draft.source.length)
+          ? { kind: draft.document.kind, sections: draft.document.sections, from: 0, to: 0,
+              checked: Array.isArray(draft.document.checked) ? draft.document.checked.filter(index => Number.isInteger(index) && index >= 0 && index < draft.document.sections.length) : [] } : null,
         suggestions: checked.suggestions.map(item => {
           const previous = saved.get(item.term);
           return { ...item, origin: previous.origin === "manual" ? "manual" : "ai", note: previous.note || "", pronunciationWarning: previous.pronunciationWarning || item.pronunciationWarning, spoken: previous.spoken, ignoreCase: previous.ignoreCase === "Yes" ? "Yes" : "No",
             exactTextConfirmed: previous.exactTextConfirmed === true,
+            sourceStart: Number.isInteger(previous.sourceStart) ? previous.sourceStart : undefined,
             decision: previous.decision === "approved" && (!canEditAiPronunciation(item) || (requiresExactTextApproval(item) && !previous.exactTextConfirmed)) ? "pending" : Object.hasOwn(decisions, previous.decision) ? previous.decision : "pending", replaceExisting: Boolean(previous.replaceExisting) };
         }) };
     } catch { /* Corrupt browser drafts must not prevent dictionary access. */ }
@@ -73,7 +87,7 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
   container.innerHTML = `
     <h2 class="hs-dict-editor-card-title" id="hs-ai-heading">${unified ? "Review content" : "AI Dictionary Assistant"}</h2>
     <p id="hs-ai-course" class="ss-sub"></p>
-    ${extension || unified ? `<details id="hs-ai-helper-setup"><summary>AI connection</summary><p id="hs-ai-helper-status" role="status">Checking the AI connection…</p>${hosted ? '<button type="button" id="hs-ai-reconnect" class="ss-btn">Check AI connection</button>' : `<p>Run npm run serve on this computer.${extension ? " Add this extension ID to allowedExtensionIds in createai/config.local.json:" : " Open the local website to use the configured helper."}</p>${extension ? `<code>${esc(globalThis.chrome?.runtime?.id || "Find the ID at chrome://extensions")}</code>` : ""}<p>Manual review and speech preview work without AI. The service token stays on the helper.</p><button type="button" id="hs-ai-reconnect" class="ss-btn">Check helper connection</button>`}</details>` : ""}
+    ${extension || unified ? `<details id="hs-ai-helper-setup"><summary>AI connection</summary><p id="hs-ai-helper-status" role="status">Checking the AI connection…</p><div id="hs-ai-local-setup" ${hosted ? "hidden" : ""}><p>Run npm run serve on this computer.${extension ? " Add this extension ID to allowedExtensionIds in createai/config.local.json:" : " Open the local website to use the configured helper."}</p>${extension ? `<code>${esc(globalThis.chrome?.runtime?.id || "Find the ID at chrome://extensions")}</code>` : ""}</div><button type="button" id="hs-ai-reconnect" class="ss-btn">Check AI connection</button></details>` : ""}
     <details id="hs-ai-source-panel" open><summary id="hs-ai-source-summary">${unified ? "Import or paste text" : "1. Course content"}</summary>
       <div id="hs-ai-document-import"></div>
       <label for="hs-ai-source">${unified ? "Or paste text from Google Docs, Canvas or a web page" : `Paste text or review imported content (up to ${textLimitLabel} characters)`}</label>
@@ -84,7 +98,7 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
         <button type="button" id="hs-ai-revert-source" class="ss-btn" hidden>Restore analyzed passage</button>
         <button type="button" id="hs-ai-use-lab" class="ss-btn">Use passage from Lab</button>
       </div>
-      ${unified ? '<p id="hs-ai-availability" class="ss-sub">Checking the AI connection. Manual review remains available.</p>' : ""}
+      ${unified ? '<div class="hs-ai-access"><p id="hs-ai-availability" class="ss-sub" role="status"></p><button type="button" id="hs-ai-sign-in" class="ss-btn" hidden>Team sign-in</button></div>' : ""}
       <p id="hs-ai-disclosure" class="ss-sub">Sends this text to ASU CreateAI${hosted ? " through Supabase" : ""}. Nothing changes in your dictionary until you approve and save.</p>
       <details class="hs-ai-options"><summary>${unified ? "What is sent to the AI" : "AI options and privacy"}</summary>
         <label ${unified ? "hidden" : ""}><input type="checkbox" id="hs-ai-alternatives" /> Suggest alternatives for terms already saved in this class</label>
@@ -101,6 +115,8 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
       ${unified ? `<div class="hs-ai-review-head">
         <h3>Suggestions</h3>
         <p id="hs-ai-progress" class="ss-sub" role="status" aria-live="polite" tabindex="-1"></p>
+        <label>Show <select id="hs-ai-filter" class="ss-btn"><option value="all">All suggestions</option><option value="pending">Needs review</option><option value="conflicts">Conflicts</option><option value="later">Review later</option></select></label>
+        <p id="hs-ai-filter-empty" class="ss-sub" role="status" hidden>No suggestions match this filter.</p>
         <div class="hs-ai-pager">
           <button type="button" id="hs-ai-previous" class="ss-btn hs-step" aria-label="Previous suggestion">‹</button>
           <span id="hs-ai-position" class="ss-sub"></span>
@@ -142,8 +158,8 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     const notes = document.createElement("div"); notes.className = "hs-content-notes";
     const options = $(".hs-ai-options");
     options.hidden = true; // Not needed in the workspace; terms already saved are never re-suggested.
-    $("#hs-ai-disclosure").hidden = true; // Not shown in the workspace (still referenced by the text box for screen readers).
-    notes.append($("#hs-ai-availability"), $("#hs-ai-disclosure"), options);
+    $("#hs-ai-disclosure").hidden = false;
+    notes.append(options);
     const reviewColumn = document.createElement("div"); reviewColumn.className = "hs-content-review-column";
     const empty = document.createElement("p"); empty.id = "hs-content-empty"; empty.className = "ss-sub"; empty.textContent = "Suggestions appear here. Choose Get AI suggestions, or highlight a word in the text and add it.";
     $("#hs-ai-stop").hidden = true; $("#hs-ai-clear").textContent = "Clear content and review";
@@ -160,8 +176,17 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     $("#hs-ai-source").placeholder = "Paste here…";
     card.querySelector("h3").classList.add("hs-visually-hidden");
     const top = document.createElement("div"); top.className = "hs-content-top";
-    top.append(card.querySelector("h3"), capture, $("#hs-ai-document-import"));
-    card.append(top, pasteLabel, $("#hs-ai-source"), actionRow, $("#hs-ai-status"), cells, reviewColumn, notes, $("#hs-content-tools"), actions);
+    const sampleButton = document.createElement("button"); sampleButton.type = "button"; sampleButton.id = "hs-ai-sample"; sampleButton.className = "ss-btn"; sampleButton.textContent = "Load sample passage";
+    const documentScope = document.createElement("details"); documentScope.id = "hs-document-sections"; documentScope.hidden = true;
+    documentScope.innerHTML = `<summary>Analyze part of the document</summary>
+      <div class="hs-document-scope"><label id="hs-document-from-label" for="hs-document-from">Section</label>
+        <select class="ss-input" id="hs-document-from"></select>
+        <label id="hs-document-through-label" for="hs-document-through">Through page</label>
+        <select class="ss-input" id="hs-document-through"></select>
+        <button type="button" class="ss-btn" id="hs-document-analyze-section">Analyze selected section</button>
+      </div><p class="ss-sub" id="hs-document-coverage" role="status"></p>`;
+    top.append(card.querySelector("h3"), capture, $("#hs-ai-document-import"), sampleButton);
+    card.append(top, pasteLabel, $("#hs-ai-source"), actionRow, $(".hs-ai-access"), $("#hs-ai-disclosure"), documentScope, $("#hs-ai-status"), $("#hs-content-tools"), cells, reviewColumn, notes, actions);
     panel.remove();
     reviewColumn.append(empty, $("#hs-ai-review"), $("#hs-ai-save-panel"), $("#hs-ai-details").closest("details"));
     grid.append(card); container.append(grid); // Suggestions sit inside the card, under the pronunciation cells.
@@ -176,6 +201,8 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     onAnalyze: (text, metadata) => { void analyzeSource(text, metadata); },
     onUseText(text, metadata) {
       if (state.source && state.source !== text && !window.confirm(unified ? "Replace the text in the box with this document? Suggestions you have already reviewed are kept." : "Replace the content with this document's extracted text? Existing review decisions are retained until you analyze again.")) return false;
+      const sections = unified && metadata.blocks ? documentReviewSections(metadata.kind, metadata.blocks) : [];
+      if (state.source !== text || !state.document) state.document = sections.length ? { kind: metadata.kind, sections, from: 0, to: 0, checked: [] } : null;
       state.source = text; state.sentence = 0; state.sourceDetails = `From ${metadata.kind} file`; render(); persist();
       if (!unified) status(`${metadata.kind} text loaded. Nothing sent to ASU.`);
       $("#hs-ai-source").focus();
@@ -192,6 +219,15 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     return decisions[item.decision] || "Not reviewed";
   }
   const alreadyIncluded = item => ["Already covered", "Staged in Class dictionary"].includes(label(item));
+  function matchesFilter(item) {
+    if (!unified || state.filter === "all") return true;
+    if (state.filter === "pending") return item.decision === "pending" && !alreadyIncluded(item);
+    if (state.filter === "later") return item.decision === "later";
+    return Boolean(item.conflicts && !/^none( found)?\.?$/i.test(item.conflicts)) ||
+      (canEditAiPronunciation(item) && !alreadyIncluded(item) &&
+        (proposalKind(candidate(item), getRows()) === "update" ||
+         findRuleConflicts(candidate(item), getRows()).some(finding => finding.severity === "high")));
+  }
   function progress() {
     const count = decision => state.suggestions.filter(item => item.decision === decision && !alreadyIncluded(item)).length;
     const covered = state.suggestions.filter(item => label(item) === "Already covered").length;
@@ -239,7 +275,7 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
   // with a play button. Row 3: Add / Skip / Next. Extra notes only when relevant.
   function compactCard(item, index, kind, existing, staged) {
     const disabled = saving ? "disabled" : "";
-    const hidden = state.view === "focus" && index !== state.cursor ? "hidden" : "";
+    const hidden = !visibleReviewIndexes.includes(index) || (state.view === "focus" && index !== state.cursor) ? "hidden" : "";
     const why = item.origin === "manual" && /^(Manual pronunciation review\.|Added during content review)$/.test(item.reason) ? "" : item.reason;
     const reusable = reusableScientificReading(item);
     let defaultReading = item.term;
@@ -251,21 +287,22 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
       existing.length ? `Currently saved: ${existing.map(other => other.substitution).join("; ")}` : "",
       staged.length ? `Staged dictionary reading (not saved): ${staged.map(other => other.substitution).join("; ")}` : "",
     ].filter(Boolean);
-    const next = `<button type="button" class="ss-btn" data-action="skip" data-index="${index}" ${disabled}>Skip</button><button type="button" class="ss-btn" data-action="later" data-index="${index}" ${disabled} title="Keep this suggestion and go to the next one">Next</button>`;
+    const next = `<button type="button" class="ss-btn" data-action="skip" data-index="${index}" ${disabled}>Skip</button><button type="button" class="ss-btn" data-action="later" data-index="${index}" ${disabled}>Review later</button>`;
     const head = `<div class="hs-ai-card-head">
         <div class="hs-ai-field hs-ai-field-term"><span class="hs-ai-reading-label">Term</span><h4 id="hs-ai-term-${index}" tabindex="-1" ${why ? `title="${esc(why)}"` : ""}>${esc(item.term)}</h4></div>
         ${item.evidence !== item.term ? `<div class="hs-ai-field hs-ai-field-context"><span class="hs-ai-reading-label">Context</span><span class="hs-ai-context" title="${esc(item.evidence)}">“${esc(item.evidence)}”</span></div>` : ""}
         <span data-decision="${index}" class="hs-ai-decision">${esc(label(item))}</span>
       </div>
+      <button type="button" class="ss-btn hs-ai-source-jump" data-action="source" data-index="${index}" ${disabled}>Go to source sentence</button>
       ${notes.map(note => `<p class="ss-sub hs-ai-note">${esc(note)}</p>`).join("")}
       ${reusable ? `<p class="ss-sub hs-ai-note">One reusable entry can cover every coefficient with this exponent. <button type="button" class="ss-btn" data-action="reuse-power" data-index="${index}" ${disabled}>Use ${esc(reusable.term)}</button></p>` : ""}`;
-    const defaultBox = `<div class="hs-ai-reading"><span class="hs-ai-reading-label" id="hs-ai-default-${index}">Default JAWS</span>
+    const defaultBox = `<div class="hs-ai-reading"><span class="hs-ai-reading-label" id="hs-ai-default-${index}">Estimated JAWS reading</span>
         <div class="hs-ai-reading-row"><output class="hs-ai-default" aria-labelledby="hs-ai-default-${index}">${esc(defaultReading)}</output>
-        <button type="button" class="ss-btn hs-ai-hear" data-action="default" data-index="${index}" aria-label="Hear how default JAWS reads ${esc(item.term)}" title="Hear default JAWS">▶</button></div></div>`;
+        <button type="button" class="ss-btn hs-ai-hear" data-action="default" data-index="${index}" aria-label="Play estimated JAWS reading for ${esc(item.term)}">▶</button></div></div>`;
     if (!canEditAiPronunciation(item)) {
       const proposed = item.spoken && !spokenWordingIssue(item.spoken);
       return `<article class="hs-ai-suggestion hs-ai-card" ${hidden} aria-labelledby="hs-ai-term-${index}">${head}
-        <p class="ss-sub hs-ai-note">Needs structural review: check the equation or notation in its source layout before creating an entry.</p>
+        <p class="ss-sub hs-ai-note">${item.review_kind === "context" ? "Needs context review. Check the competing meanings before adding a narrower term." : "Needs structural review. Check the equation or notation in its source layout before creating an entry."}</p>
         <div class="hs-ai-readings">${defaultBox}
           ${proposed ? `<div class="hs-ai-reading"><span class="hs-ai-reading-label">Suggested</span><div class="hs-ai-reading-row"><output class="hs-ai-default">${esc(item.spoken)}</output><button type="button" class="ss-btn hs-ai-hear" data-action="structural-reading" data-index="${index}" aria-label="Hear suggested reading" title="Hear suggested reading">▶</button></div></div>` : ""}</div>
         <div class="hs-ai-decision-row">${next}</div>
@@ -277,19 +314,37 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
           <div class="hs-ai-reading-row"><input id="hs-ai-spoken-${index}" class="ss-input" data-spoken="${index}" maxlength="300" value="${esc(item.spoken)}" ${disabled} />
           <button type="button" class="ss-btn hs-ai-hear" data-action="term" data-index="${index}" aria-label="Hear suggested reading" title="Hear suggested reading">▶</button></div></div>
       </div>
-      ${requiresExactTextApproval(item) ? `<label class="hs-ai-check"><input type="checkbox" data-exact-text="${index}" ${item.exactTextConfirmed ? "checked" : ""} ${disabled} /> Add this exact expression (${esc(item.term)}) to the class dictionary. It is not a general exponent rule.</label>` : ""}
+      ${requiresExactTextApproval(item) ? `<label class="hs-ai-check"><input type="checkbox" data-exact-text="${index}" ${item.exactTextConfirmed ? "checked" : ""} ${disabled} /> Add this exact expression (${esc(item.term)}) to the class dictionary.</label>` : ""}
       <div data-existing="${index}" ${kind !== "update" ? "hidden" : ""}><label class="hs-ai-check"><input type="checkbox" data-replace="${index}" ${item.replaceExisting ? "checked" : ""} ${disabled} /> Replace the existing pronunciation for ${esc(item.term)}</label></div>
       <ul data-warnings="${index}" class="hs-conflicts" aria-label="Conflicts with ${esc(item.term)}" hidden></ul>
       <div class="hs-ai-decision-row">
-        <button type="button" class="ss-btn primary" data-action="approve" data-index="${index}" ${saving || kind === "covered" ? "disabled" : ""}>Add</button>${next}
+        <button type="button" class="ss-btn primary" data-action="approve" data-index="${index}" ${saving || kind === "covered" ? "disabled" : ""}>Approve</button>${next}
         <label class="hs-ai-case" title="No: match this exact capitalization. Yes: match any capitalization.">Ignore case <select class="ss-btn" data-case="${index}" ${disabled}><option value="No" ${item.ignoreCase !== "Yes" ? "selected" : ""}>No</option><option value="Yes" ${item.ignoreCase === "Yes" ? "selected" : ""}>Yes</option></select></label>
         ${item.origin === "manual" ? `<details class="hs-ai-more"><summary>Options</summary><label>Written form <input class="ss-input" data-written="${index}" maxlength="160" value="${esc(item.term)}" ${disabled} /></label></details>` : ""}
       </div>
     </article>`;
   }
+  function renderDocumentSections() {
+    const doc = state.document, panel = $("#hs-document-sections");
+    panel.hidden = !doc;
+    if (!doc) return;
+    const isPdf = doc.kind === "PDF", from = $("#hs-document-from"), to = $("#hs-document-through");
+    const options = doc.sections.map((section, index) => `<option value="${index}">${esc(section.label)}${doc.checked.includes(index) ? " (analyzed)" : ""}</option>`);
+    from.innerHTML = options.join(""); from.value = String(doc.from);
+    to.innerHTML = options.slice(doc.from).join(""); to.value = String(doc.to);
+    $("#hs-document-from-label").textContent = isPdf ? "From page" : "Section";
+    $("#hs-document-through-label").hidden = to.hidden = !isPdf;
+    $("#hs-document-analyze-section").textContent = isPdf ? "Analyze selected pages" : "Analyze selected section";
+    from.disabled = to.disabled = analyzing || saving;
+    $("#hs-document-analyze-section").disabled = analyzing || saving || !helperAvailable;
+    const coverage = `${doc.checked.length} of ${doc.sections.length} ${isPdf ? "pages with text" : "sections"} analyzed. The full document stays in this draft.`;
+    if ($("#hs-document-coverage").textContent !== coverage) $("#hs-document-coverage").textContent = coverage;
+  }
   function render() {
     lastRows = JSON.stringify(cleanHistoryRows(getRows()));
     state.cursor = Math.max(0, Math.min(state.cursor, state.suggestions.length - 1));
+    visibleReviewIndexes = state.suggestions.flatMap((item, index) => matchesFilter(item) ? [index] : []);
+    if (visibleReviewIndexes.length && !visibleReviewIndexes.includes(state.cursor)) state.cursor = visibleReviewIndexes[0];
     $("#hs-ai-course").textContent = unified ? "Import or paste content, listen, and approve changes in one review queue. You can also add terms manually." : `Reviewing for ${getCourseLabel()}`;
     if ($("#hs-ai-source").value !== state.source) $("#hs-ai-source").value = state.source;
     exponentPaste.refresh();
@@ -303,25 +358,37 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     $("#hs-ai-analyze").disabled = analyzing || saving || !helperAvailable; $("#hs-ai-source").disabled = analyzing || saving;
     if (unified) {
       $("#hs-ai-availability").hidden = helperAvailable;
-      $("#hs-ai-availability").textContent = hosted && !isTeamSignedIn(TEAM_SUPABASE.url)
-        ? "Use Team sign-in in Settings to get AI suggestions. You can still add terms yourself."
+      $("#hs-ai-availability").textContent = needsHostedSignIn
+        ? "Sign in to get AI suggestions. You can also add terms yourself."
         : "AI suggestions are unavailable (see Settings → AI connection). You can still add terms yourself.";
+      $("#hs-ai-sign-in").hidden = !needsHostedSignIn;
+      $("#hs-ai-local-setup").hidden = hosted;
+      $("#hs-ai-disclosure").textContent = hosted
+        ? "AI analysis sends the selected text or passage to ASU CreateAI through Supabase."
+        : "AI analysis sends the selected text or passage to ASU CreateAI through the local helper.";
+      $("#hs-ai-sample").hidden = getCourseId() !== "demo";
+      renderDocumentSections();
     }
-    $("#hs-ai-cancel").hidden = unified || !analyzing; // Not offered in the workspace.
+    $("#hs-ai-cancel").hidden = !analyzing;
     container.querySelector(".hs-ai-queue-nav").hidden = unified || state.suggestions.length < 2;
     container.querySelector(".hs-ai-jump-label").hidden = state.view === "list";
     const step = container.querySelector(".hs-ai-step"); if (step) step.hidden = state.suggestions.length < 2 || state.view === "list";
     if (unified) {
       const pager = container.querySelector(".hs-ai-pager"), list = state.view === "list";
-      pager.hidden = state.suggestions.length < 2;
-      $("#hs-ai-position").textContent = list ? `${state.suggestions.length} suggestions` : `${state.cursor + 1} of ${state.suggestions.length}`;
+      const count = visibleReviewIndexes.length;
+      pager.hidden = count < 2;
+      $("#hs-ai-filter").value = state.filter;
+      $("#hs-ai-filter").disabled = analyzing || saving;
+      $("#hs-ai-filter-empty").hidden = count > 0;
+      $("#hs-ai-position").textContent = list ? `${count} suggestions` : `${visibleReviewIndexes.indexOf(state.cursor) + 1} of ${count}`;
       $("#hs-ai-previous").hidden = $("#hs-ai-next").hidden = list;
       $("#hs-ai-view-toggle").textContent = list ? "Show one at a time" : "Show all";
       $("#hs-ai-details-panel").hidden = true; // diagnostics are not shown in the workspace
     }
     $("#hs-ai-use-lab").disabled = analyzing || saving;
     $("#hs-ai-cancel").disabled = !analyzing; $("#hs-ai-clear").disabled = analyzing || saving;
-    $("#hs-ai-previous").disabled = state.cursor === 0 || saving; $("#hs-ai-next").disabled = state.cursor >= state.suggestions.length - 1 || saving;
+    const position = visibleReviewIndexes.indexOf(state.cursor);
+    $("#hs-ai-previous").disabled = position <= 0 || saving; $("#hs-ai-next").disabled = position >= visibleReviewIndexes.length - 1 || saving;
     $("#hs-ai-results").setAttribute("aria-busy", String(analyzing || saving));
     $("#hs-ai-results").innerHTML = state.suggestions.map((item, index) => {
       const kind = proposalKind(candidate(item), getRows()), existing = getSavedRows().filter(other => other.text === item.term);
@@ -333,12 +400,12 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
         ${unified && item.origin === "manual" ? `<label>Written word or phrase <input class="ss-input" data-written="${index}" maxlength="160" value="${esc(item.term)}" ${saving ? "disabled" : ""} /></label>` : ""}
         ${reusableScientificReading(item) ? `<p>You can reuse the scientific-notation part across different coefficients. This covers this exponent and spelling, not every exponent or source format. Test matching in JAWS on the original document.</p><button type="button" class="ss-btn" data-action="reuse-power" data-index="${index}" ${saving ? "disabled" : ""}>Use reusable entry: ${esc(reusableScientificReading(item).term)}</button>` : ""}
         ${canEditAiPronunciation(item) ? `
-          ${requiresExactTextApproval(item) ? "<p>Optional reading for this exact numeric expression. Its formatting alone does not establish a screen-reader problem. Edit and listen, then choose whether to add an exact-text dictionary entry.</p>" : item.action === "review" && item.origin !== "manual" ? "<p>Pronunciation needs confirmation. Enter or edit the reading below, listen, then approve when ready.</p>" : ""}
+          ${requiresExactTextApproval(item) ? "<p>Listen for the meaning of the raised or lowered text in the original material. You can edit this reading and choose whether to save it for this exact expression.</p>" : item.action === "review" && item.origin !== "manual" ? "<p>Pronunciation needs confirmation. Enter or edit the reading below, listen, then approve when ready.</p>" : ""}
           ${item.pronunciationWarning ? `<p>The AI returned an unusable pronunciation. Enter a correction before approval.</p>` : ""}
           ${existing.length ? `<p>Currently saved: ${existing.map(other => esc(other.substitution)).join("; ")}</p>` : ""}
           ${staged.length ? `<p>Staged dictionary reading (not saved): ${staged.map(other => esc(other.substitution)).join("; ")}</p>` : ""}
           <label class="hs-dict-editor-field">Read ${esc(item.term)} as <input class="ss-input hs-dict-inline-input" data-spoken="${index}" maxlength="300" value="${esc(item.spoken)}" ${saving ? "disabled" : ""} /></label>
-          ${requiresExactTextApproval(item) ? `<label><input type="checkbox" data-exact-text="${index}" ${item.exactTextConfirmed ? "checked" : ""} ${saving ? "disabled" : ""} /> Add a class dictionary entry for this exact expression: ${esc(item.term)}</label><p class="ss-sub">This entry applies wherever this exact text matches in the class dictionary. It does not create a general exponent rule or change the source document. Units remain separate entries. Verify the entry in JAWS on the original document; HearSay does not confirm how JAWS matches its formatting.</p>` : ""}
+          ${requiresExactTextApproval(item) ? `<label><input type="checkbox" data-exact-text="${index}" ${item.exactTextConfirmed ? "checked" : ""} ${saving ? "disabled" : ""} /> Add a class dictionary entry for this exact expression: ${esc(item.term)}</label><p class="ss-sub">The entry applies wherever JAWS matches this exact expression. Test it in JAWS on the original course material before sharing.</p>` : ""}
           <details><summary>Options</summary><label>Ignore case for ${esc(item.term)} <select class="ss-btn" data-case="${index}" ${saving ? "disabled" : ""}><option value="No" ${item.ignoreCase !== "Yes" ? "selected" : ""}>No</option><option value="Yes" ${item.ignoreCase === "Yes" ? "selected" : ""}>Yes</option></select></label></details>
           <div data-existing="${index}" ${kind !== "update" ? "hidden" : ""}><label><input type="checkbox" data-replace="${index}" ${item.replaceExisting ? "checked" : ""} ${saving ? "disabled" : ""} /> Replace the existing pronunciation for ${esc(item.term)}</label></div>
           <ul data-warnings="${index}" class="hs-conflicts" aria-label="Conflicts with ${esc(item.term)}" hidden></ul>
@@ -358,18 +425,34 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     }).join("");
     state.suggestions.forEach((_, index) => warnings(index)); progress();
   }
+  function sourceSentence(item) {
+    if (!item) return -1;
+    const parts = splitReviewPassages(state.source);
+    const from = item.sourceStart ?? 0;
+    let offset = state.source.indexOf(item.evidence, from);
+    if (offset < 0) offset = state.source.indexOf(item.term, from);
+    return offset < 0 ? -1 : parts.findIndex(part => part.end > offset);
+  }
   function focusCurrent() {
     if (unified) {
-      const item = state.suggestions[state.cursor], parts = splitReviewPassages(state.source);
-      let index = parts.findIndex(part => part.text === item?.evidence);
-      if (index < 0) index = parts.findIndex(part => part.text.includes(item?.term));
+      const index = sourceSentence(state.suggestions[state.cursor]);
       if (index >= 0) state.sentence = index;
       contentTools?.refresh(); persist();
     }
-    $(`#hs-ai-term-${state.cursor}`)?.focus();
+    (visibleReviewIndexes.length ? $(`#hs-ai-term-${state.cursor}`) : $("#hs-ai-filter"))?.focus();
   }
-  function move(delta) { state.cursor = Math.max(0, Math.min(state.suggestions.length - 1, state.cursor + delta)); render(); persist(); focusCurrent(); }
+  function move(delta) {
+    const target = visibleReviewIndexes[visibleReviewIndexes.indexOf(state.cursor) + delta];
+    if (target === undefined) return;
+    state.cursor = target; render(); persist(); focusCurrent();
+  }
   function nextPending(index) {
+    if (unified && state.filter !== "all") {
+      const matches = visibleReviewIndexes.filter(at => matchesFilter(state.suggestions[at]));
+      state.cursor = matches.find(at => at > index) ?? matches[0] ?? index;
+      render(); persist(); focusCurrent();
+      return;
+    }
     const eligible = item => item.decision === "pending" && !alreadyIncluded(item);
     const next = state.suggestions.findIndex((item, at) => at > index && eligible(item, at));
     const first = state.suggestions.findIndex(eligible);
@@ -418,6 +501,13 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     const button = event.target.closest("button[data-action]");
     if (!button || saving || analyzing) return;
     const index = Number(button.dataset.index), item = state.suggestions[index], action = button.dataset.action;
+    if (action === "source") {
+      if (sourceChanged() && item.origin !== "manual") return status("Restore the analyzed passage to locate this suggestion.");
+      const sentence = sourceSentence(item);
+      if (sentence < 0) return status("This term could not be located in the current passage.");
+      contentTools?.jumpToSentence(sentence);
+      return;
+    }
     if (action === "skip" || action === "later") { item.decision = action === "skip" ? "skipped" : "later"; status(`${item.term}: ${decisions[item.decision]}.`); nextPending(index); return; }
     if (action === "original") { speak(reviewSpeech(item.evidence).spoken); return; }
     if (action === "reuse-power") {
@@ -448,7 +538,7 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     if (!wordingValid(item)) return;
     if (action === "approve") {
       if (sourceChanged()) return status("Passage changed. Restore the analyzed passage or analyze the new text before approving.");
-      if (requiresExactTextApproval(item) && !item.exactTextConfirmed) return status("Choose Add a class dictionary entry for this exact expression before approving. This saves only the expression shown, not a general exponent rule.");
+      if (requiresExactTextApproval(item) && !item.exactTextConfirmed) return status("Choose Add a class dictionary entry for this exact expression before approving.");
       if (proposalKind(candidate(item), getRows()) === "covered") return;
       if (proposalKind(candidate(item), getRows()) === "update" && !item.replaceExisting) { status("Choose Replace the existing pronunciation before approving this update."); return; }
       item.decision = "approved"; status(`${item.term} approved, not saved yet.`); nextPending(index); return;
@@ -457,6 +547,7 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     if (action === "revised") speak(reviewSpeech(item.evidence, { revised: true, preview: { pattern: item.term, substitution: item.spoken, ignore_case: item.ignoreCase } }).spoken);
   });
   on($("#hs-ai-source"), "input", () => {
+    if (state.document) { state.document = null; renderDocumentSections(); }
     if (state.source !== $("#hs-ai-source").value) state.sentence = 0;
     state.source = $("#hs-ai-source").value;
     if (state.suggestions.length) status(sourceChanged() ? "Passage changed. Your review is preserved; restore the analyzed passage or analyze the new text before saving." : "Analyzed passage restored.");
@@ -484,6 +575,7 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
   });
   on($("#hs-ai-view"), "change", () => { state.view = $("#hs-ai-view").value; render(); persist(); });
   if (unified) on($("#hs-ai-view-toggle"), "click", () => { state.view = state.view === "list" ? "focus" : "list"; render(); persist(); });
+  if (unified) on($("#hs-ai-filter"), "change", () => { state.filter = $("#hs-ai-filter").value; render(); persist(); });
   on($("#hs-ai-jump"), "change", () => { state.cursor = Number($("#hs-ai-jump").value); render(); persist(); focusCurrent(); });
   on($("#hs-ai-previous"), "click", () => move(-1)); on($("#hs-ai-next"), "click", () => move(1));
   on($("#hs-ai-stop"), "click", cancelSpeech);
@@ -495,7 +587,7 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
   on($("#hs-ai-alternatives"), "change", () => { state.suggestAlternatives = $("#hs-ai-alternatives").checked; persist(); status("This choice applies to the next analysis. Saved readings are preserved by default."); });
   // selection: highlighted text inside source. Only it is sent; its suggestions
   // are added to the current queue instead of replacing it.
-  async function analyzeSource(source = $("#hs-ai-source").value, metadata = null, selection = null) {
+  async function analyzeSource(source = $("#hs-ai-source").value, metadata = null, selection = null, sectionRange = null) {
     if (analyzing || saving || !helperAvailable) return;
     if (!source.trim() || source.length > AI_TEXT_LIMIT) return status(`Enter text of 1–${textLimitLabel} characters.`);
     const sent = selection?.trim() ? selection : source;
@@ -506,7 +598,8 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     const base = cleanHistoryRows(getSavedRows()), manual = unified ? state.suggestions.filter(item => selection || item.origin === "manual").map(item => ({ ...item, decision: JSON.stringify(base) === JSON.stringify(state.base) ? item.decision : "pending" })) : [];
     state.source = source;
     if (metadata) { state.sentence = 0; state.sourceDetails = `From ${metadata.kind} file`; }
-    render(); persist(); status(selection ? `Getting AI suggestions for the highlighted text (${sent.length.toLocaleString()} characters)…` : `Analyzing all ${source.length.toLocaleString()} characters with ASU in one request…`);
+    const partLabel = sectionRange ? "the selected section" : selection ? "the highlighted text" : "this text";
+    render(); persist(); status(selection ? `Getting AI suggestions for ${partLabel} (${sent.length.toLocaleString()} characters)…` : `Analyzing all ${source.length.toLocaleString()} characters with ASU in one request…`);
     try {
       const response = await requestAi("analyze", { signal: controller.signal,
         body: JSON.stringify({ text: sent, existingRows: existingPronunciationsForPassage(base, sent), suggestAlternatives: unified ? false : state.suggestAlternatives }) });
@@ -518,12 +611,15 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
       if (!response.ok) throw new Error(result.error || "Analysis failed. Your review is preserved.");
       if (!Array.isArray(result.suggestions)) throw new Error("The AI service returned an unreadable result. Your review is preserved.");
       // Evidence is checked against the full text: a quote may run past the highlight's edge.
-      const checked = validateAiSuggestions(result, source);
+      const checked = validateAiSuggestions(result, sectionRange ? sent : source);
       // In the workspace, a term already in the class dictionary was approved
       // before: it is not offered again (open it manually to change it).
       const saved = unified ? new Set(base.map(row => row.text)) : new Set();
-      const alreadySaved = checked.suggestions.filter(item => saved.has(item.term)).length;
-      const proposals = checked.suggestions.filter(item => !saved.has(item.term) && !manual.some(other => other.term === item.term)).map(item => prepareAiReviewItem(item, base, unified ? false : state.suggestAlternatives));
+      const alreadySaved = checked.suggestions.filter(item => saved.has(item.term) && item.review_kind !== "context").length;
+      const sourceStart = sectionRange ? state.document.sections[sectionRange.from].start : selection ? Math.max(0, source.indexOf(selection)) : 0;
+      const proposals = checked.suggestions.filter(item => (!saved.has(item.term) || item.review_kind === "context") && !manual.some(other => other.term === item.term)).map(item => ({
+        ...prepareAiReviewItem(item, base, unified ? false : state.suggestAlternatives), sourceStart,
+      }));
       if (manual.length + proposals.length > REVIEW_ITEM_LIMIT) throw new Error(`This result would exceed the ${REVIEW_ITEM_LIMIT}-item review queue. Your previous review is kept. Save and clear manual terms before retrying.`);
       state.analyzedSource = source;
       state.base = base;
@@ -537,8 +633,13 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
       state.diagnostics = `${discarded} rejected. ` + labels.filter(label => Number(reasons[label]) > 0).map(label => `${label}: ${Number(reasons[label])}`).join("; ") +
         (repaired ? ` ${repaired} source excerpts matched after removing quotation wrappers or restoring source whitespace.` : "");
       const suggestionLimitReached = result.suggestionLimitReached === true || result.suggestions.length === AI_SUGGESTION_LIMIT;
+      if (state.document && (sectionRange || !selection) && !suggestionLimitReached && (proposals.length || alreadySaved || !discarded)) {
+        const doc = state.document;
+        const first = sectionRange?.from ?? 0, last = sectionRange?.to ?? doc.sections.length - 1;
+        doc.checked = [...new Set([...doc.checked, ...doc.sections.map((_, index) => index).slice(first, last + 1)])];
+      }
       if (suggestionLimitReached) state.diagnostics += ` ASU reached the ${AI_SUGGESTION_LIMIT}-suggestion response limit. The full text was submitted, but additional candidates may be missing.`;
-      state.diagnostics += selection ? ` ${sent.length.toLocaleString()} highlighted characters submitted.` : ` ${source.length.toLocaleString()} source characters submitted in one request; no text sections omitted.`;
+      state.diagnostics += selection ? ` ${sent.length.toLocaleString()} characters submitted from ${partLabel}.` : ` ${source.length.toLocaleString()} source characters submitted in one request; no text sections omitted.`;
       if (alreadySaved) state.diagnostics += ` ${alreadySaved} already in the class dictionary and not shown again.`;
       if (!hosted && Number.isInteger(result.referenceExamplesUsed)) {
         const documents = Array.isArray(result.referenceDocuments) ? result.referenceDocuments.filter(name => typeof name === "string").slice(0, 4) : [];
@@ -548,16 +649,33 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
       const existingCount = existingPronunciationsForPassage(base, source).length;
       status(!proposals.length && !alreadySaved && discarded ? `ASU returned ${discarded} suggestions, but none passed validation. This is an inconclusive analysis. See Analysis details and try again or use a shorter section.`
         : unified ? (proposals.length
-          ? `${proposals.length} new suggestion${proposals.length === 1 ? "" : "s"}${selection ? " from the highlighted text" : ""}.${alreadySaved ? ` ${alreadySaved} already in your class dictionary (skipped).` : ""}${suggestionLimitReached ? " The AI reached its suggestion limit; some terms may be missing." : ""}`
+          ? `${proposals.length} new suggestion${proposals.length === 1 ? "" : "s"}${selection ? ` from ${partLabel}` : ""}.${alreadySaved ? ` ${alreadySaved} already in your class dictionary (skipped).` : ""}${suggestionLimitReached ? " The AI reached its suggestion limit; some terms may be missing." : ""}`
           : alreadySaved
-            ? `No new suggestions for ${selection ? "the highlighted text" : "this text"}: ${alreadySaved === 1 ? "the term it found is" : `all ${alreadySaved} terms it found are`} already in your class dictionary.`
-            : `No suggestions for ${selection ? "the highlighted text" : "this text"}. Nothing in it looks like it needs a class dictionary entry.`)
+            ? `No new suggestions for ${partLabel}: ${alreadySaved === 1 ? "the term it found is" : `all ${alreadySaved} terms it found are`} already in your class dictionary.`
+            : `No suggestions for ${partLabel}. Nothing in it looks like it needs a class dictionary entry.`)
         : `${state.suggestions.length} suggestions ready.${existingCount && !state.suggestAlternatives ? ` ${existingCount} matching class readings kept.` : ""} Review, approve, then save together. Analysis can miss terms.${suggestionLimitReached ? " ASU reached the suggestion limit; see Analysis details." : ""}`);
       if (!unified) $("#hs-ai-source-panel").open = !state.suggestions.length;
       focusResults = proposals.length > 0 || (!selection && state.suggestions.length > 0);
     } catch (error) {
       if (!destroyed && requestGeneration === generation) status(error.name === "AbortError" ? "Stopped waiting. ASU may still finish the submitted request. Your previous review is preserved." : error.message);
     } finally { if (!destroyed && requestGeneration === generation) { analyzing = false; render(); persist(); if (focusResults) focusCurrent(); } }
+  }
+  if (unified) {
+    on($("#hs-document-from"), "change", () => {
+      const doc = state.document; if (!doc) return;
+      doc.from = Number($("#hs-document-from").value);
+      doc.to = Math.max(doc.from, doc.to); renderDocumentSections(); persist();
+    });
+    on($("#hs-document-through"), "change", () => {
+      if (!state.document) return;
+      state.document.to = Number($("#hs-document-through").value); persist();
+    });
+    on($("#hs-document-analyze-section"), "click", () => {
+      const doc = state.document; if (!doc) return;
+      const from = doc.from, to = doc.kind === "PDF" ? doc.to : from;
+      const text = state.source.slice(doc.sections[from].start, doc.sections[to].end);
+      void analyzeSource(state.source, null, text, { from, to });
+    });
   }
   on($("#hs-ai-analyze"), "click", () => { void analyzeSource(undefined, null, unified ? contentTools?.selection()?.text ?? null : null); });
   on($("#hs-ai-save"), "click", async () => {
@@ -594,6 +712,12 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
   });
   function scopeChanged() {
     if (destroyed) return;
+    const nextHosted = usesHostedAi();
+    if (nextHosted !== hosted) {
+      hosted = nextHosted; helperAvailable = false;
+      needsHostedSignIn = hosted && !isTeamSignedIn(TEAM_SUPABASE.url);
+      void checkHelper();
+    }
     const next = getCourse();
     if (next === scope) {
       if (!saving && !analyzing && JSON.stringify(cleanHistoryRows(getRows())) !== lastRows) {
@@ -634,6 +758,20 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     }
   }
   restore(); migrateLegacySource();
+  if (sample && getCourseId() === "demo" && !state.source) {
+    state.source = samplePassage; state.sourceDetails = "Sample chemistry passage"; persist();
+  }
+  if (unified) {
+    on($("#hs-ai-sample"), "click", () => {
+      if (state.source && state.source !== samplePassage && !window.confirm("Replace the demo passage with the sample?")) return;
+      if (state.source !== samplePassage) state = { ...blank(), source: samplePassage, sourceDetails: "Sample chemistry passage" };
+      render(); persist(); $("#hs-ai-source").focus();
+    });
+    on($("#hs-ai-sign-in"), "click", async () => {
+      const ok = await openTeamSignIn({ config: TEAM_SUPABASE, reason: "Enter the team password to get AI suggestions for your content." });
+      if (!destroyed) (ok ? $("#hs-ai-source") : $("#hs-ai-sign-in")).focus();
+    });
+  }
   if (unified) contentTools = mountContentReviewTools($("#hs-content-tools"), {
     listenHost: $("#hs-content-listen"), cellsHost: $("#hs-content-cells"), captureHost: $("#hs-content-capture"),
     // The AI button says whether it will send the highlight or all the text.
@@ -653,7 +791,7 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
       available = Boolean(result?.available);
       if (hosted) {
         message = available ? "Hosted AI connected."
-          : response.status === 401 ? "Use Team sign-in in Settings to get AI suggestions."
+          : response.status === 401 ? "Use Team sign-in to get AI suggestions."
           : "Hosted AI is unavailable. Manual review and speech preview remain available.";
       } else {
         message = available ? "Local AI helper connected."
@@ -666,6 +804,7 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     }
     if (destroyed || check !== helperCheck) return;
     helperAvailable = available;
+    if (hosted) needsHostedSignIn = !isTeamSignedIn(TEAM_SUPABASE.url) || message === "Use Team sign-in to get AI suggestions.";
     if (helperAvailable) container.hidden = false;
     if (extension || unified) {
       $("#hs-ai-helper-status").textContent = message;
@@ -676,15 +815,17 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     render();
   }
   if (extension || unified) { container.hidden = false; on($("#hs-ai-reconnect"), "click", () => void checkHelper()); }
-  if (hosted) listeners.push(onTeamSessionChanged(() => {
+  if (hosted || extension) listeners.push(onTeamSessionChanged(() => {
+    if (!hosted) return;
     helperAvailable = false;
+    needsHostedSignIn = !isTeamSignedIn(TEAM_SUPABASE.url);
     render();
     void checkHelper();
   }));
   if (extension || unified || ["localhost", "127.0.0.1"].includes(globalThis.location?.hostname)) void checkHelper();
   on(window, "pagehide", persist);
   return { scopeChanged, addManualTerm, focusManual: () => contentTools?.focusManual(),
-    getPlan: () => ({ approved: approved(), baseline: state.base, sourceChanged: sourceChanged(), pending: state.suggestions.filter(item => item.decision === "pending" && !alreadyIncluded(item)).length, busy: analyzing || saving }),
+    getPlan: () => ({ approved: approved(), baseline: state.base, sourceChanged: sourceChanged(), pending: state.suggestions.filter(item => item.decision === "pending" && !alreadyIncluded(item)).length, hasDraft: Boolean(state.source || state.suggestions.some(item => item.decision !== "saved")), busy: analyzing || saving }),
     setSaving(value) { if (destroyed) return; saving = value; render(); },
     markSaved() { if (destroyed) return; approvedItems().forEach(item => item.decision = "saved"); state.base = cleanHistoryRows(getSavedRows()); render(); persist(); },
     rebase(rows) { if (destroyed) return; state.base = cleanHistoryRows(rows); state.suggestions.forEach(item => { if (["approved", "saved"].includes(item.decision)) { item.decision = "pending"; item.replaceExisting = false; } }); render(); persist(); },

@@ -43,7 +43,7 @@ import {
   jawsSbakRows,
   JAWS_SBAK_IMPORT_STEPS,
 } from "./dictionary-export.js";
-import { buildJawsSbak } from "./core/jaws-sbak.js";
+import { buildJawsDictionary, buildJawsSbak } from "./core/jaws-sbak.js";
 import { saveBlobAsFile } from "./save-download.js";
 import {
   resolveAddonOptions,
@@ -66,6 +66,7 @@ import { TEAM_SUPABASE } from "./supabase/team-config.js";
 import { isTeamSignedIn, signOutTeam, onTeamSessionChanged } from "./supabase/team-auth.js";
 import { openTeamSignIn } from "./supabase/team-signin.js";
 import { dictionaryChanges, combineWorkspaceChanges, rebaseWorkspaceRows } from "./core/workspace-changes.js";
+import { requestExtensionSiteAccess } from "./extension/permissions.js";
 
 function escapeHtml(s) {
   return String(s)
@@ -157,6 +158,7 @@ export async function mountDictionaryEditor(root, {
   onNavigate,
   workspace = false,
   initialView = "review",
+  sample = false,
 } = {}) {
   const isExtension = context === "extension";
   let config = await loadSupabaseConfigFromBrowser();
@@ -164,7 +166,7 @@ export async function mountDictionaryEditor(root, {
   let classProfiles = [];
   let entriesByClass = {};
   let legacyEntrySlugs = new Set();
-  let activeSlug = getStoredCourseId();
+  let activeSlug = sample ? DEMO_DICTIONARY_ID : getStoredCourseId();
   if (activeSlug === COMBINED_COURSE_ID) activeSlug = DEMO_DICTIONARY_ID;
   let filter = "";
   let searchField = "all";
@@ -350,21 +352,25 @@ export async function mountDictionaryEditor(root, {
         <h2 id="hs-dict-ed-download-h" class="hs-dict-editor-card-title hs-dict-editor-card-title-inline">
           Export course pronunciations ${helpTip(HELP.students)}
         </h2>
-        <p class="ss-sub">Download the class dictionary as a JAWS settings backup (.sbak). It adds these pronunciations to the student's own JAWS dictionary without replacing their entries:</p>
-        <ol class="ss-sub hs-dict-editor-sbak-steps">
-          <li>In JAWS, open Utilities, then Import/Export Settings, then Import, and choose the .sbak file. (Dictionary Manager's Import does not read .sbak files.)</li>
-          ${JAWS_SBAK_IMPORT_STEPS.map(step => `<li>${escapeHtml(step)}</li>`).join("")}
-        </ol>
-        <p class="ss-sub">Test the file in JAWS before sharing it with students.</p>
-        <p id="hs-dict-ed-sbak-status" class="ss-sub" role="status" aria-live="polite"></p>
         <p id="hs-dict-ed-regex-status" hidden class="hs-dict-editor-regex-status ss-type" aria-live="polite"></p>
         <div class="hs-dict-editor-export-btns">
           <button type="button" hidden class="ss-btn" id="hs-dict-ed-export-addon">NVDA add-on (.nvda-addon)</button>
           <button type="button" hidden class="ss-btn" id="hs-dict-ed-export-nvda">NVDA .dic</button>
-          <button type="button" class="ss-btn primary" id="hs-dict-ed-export-sbak">JAWS dictionary (.sbak)</button>
+          <button type="button" class="ss-btn primary" id="hs-dict-ed-export-sbak">Download JAWS dictionary (.sbak)</button>
           <button type="button" class="ss-btn" id="hs-dict-ed-export-jaws">JAWS source list (.tsv)</button>
           <button type="button" hidden class="ss-btn" id="hs-dict-ed-export-apple">Apple VoiceOver CSV</button>
         </div>
+        <p id="hs-dict-ed-sbak-summary" class="ss-sub"></p>
+        <details id="hs-dict-ed-sbak-skipped" hidden><summary>Entries skipped</summary><ul></ul></details>
+        <p id="hs-dict-ed-sbak-status" class="ss-sub" role="status" aria-live="polite"></p>
+        <details open><summary>Student import instructions</summary>
+          <ol class="ss-sub hs-dict-editor-sbak-steps">
+            <li>In JAWS, open Utilities, then Import/Export Settings, then Import, and choose the .sbak file.</li>
+            ${JAWS_SBAK_IMPORT_STEPS.map(step => `<li>${escapeHtml(step)}</li>`).join("")}
+          </ol>
+          <p class="ss-sub">Test the file in JAWS before sharing it with students.</p>
+          <button type="button" class="ss-btn" id="hs-dict-ed-copy-jaws">Copy student instructions</button>
+        </details>
         <label class="hs-dict-editor-merge-regex" hidden>
           <input type="checkbox" id="hs-dict-ed-merge-regex" checked />
           Include NVDA regex rules (units after numbers, parenthetical J/g°C, etc.)
@@ -450,7 +456,7 @@ export async function mountDictionaryEditor(root, {
       </section>
     </main>`;
 
-  if (workspace) workspaceUi = arrangeWorkspace(root, { extension: isExtension, initialView, onAddTerm: () => aiAssistant?.focusManual(), onDiscard: discardWorkspaceChanges });
+  if (workspace) workspaceUi = arrangeWorkspace(root, { extension: isExtension, initialView, onAddTerm: () => aiAssistant?.focusManual(), onDiscard: discardWorkspaceChanges, onOpenExport: updateJawsExportPreview });
   if (!isExtension) mountSiteNav(root.querySelector(".hs-site-nav-mount"), { active: workspace ? "workspace" : "dictionary", base, showConnection: !workspace });
   bindHelpTips(root);
 
@@ -665,7 +671,7 @@ export async function mountDictionaryEditor(root, {
     catch (error) { issue = error.message; }
     if (plan.sourceChanged && plan.approved.length) issue = "The passage changed. Restore the analyzed passage or analyze again before saving approvals.";
     workspaceUi.summary({ ...dictionaryChanges(baseline, rows), pending: plan.pending, busy: saving || plan.busy || switchingClass,
-      editable: Boolean(api) && !isDemoDictionaryId(activeSlug), error: issue, classLabel: getActiveProfile()?.label || activeSlug, count: baseline.length, plannedRows: rows });
+      editable: Boolean(api) && !isDemoDictionaryId(activeSlug), hasDraft: plan.hasDraft, error: issue, classLabel: getActiveProfile()?.label || activeSlug, count: baseline.length, plannedRows: rows });
   }
   // The built-in team project only accepts edits from the signed-in team account.
   function usesTeamProject() { return Boolean(TEAM_SUPABASE.url) && String(config?.url ?? "").replace(/\/+$/, "") === TEAM_SUPABASE.url; }
@@ -1448,10 +1454,10 @@ export async function mountDictionaryEditor(root, {
     try {
       applyLocalDictionaryPreview(activeSlug, rows);
       const before = await saveApi.fetchEntryRecords(saveCourse);
-      if (expectedBefore && !sameDictionaryRows(before, expectedBefore)) {
+      if (expectedBefore && !sameDictionaryRows(before, expectedBefore) && !sameDictionaryRows(before, rows)) {
         throw new Error(workspace ? "The shared dictionary changed since this draft. Your changes are kept. Review the latest class checks before saving." : "The shared dictionary changed after analysis. Refresh class checks in the AI review before saving.");
       }
-      const { count } = await saveApi.saveEntryRecords(saveCourse, rows);
+      const { count } = await saveApi.saveEntryRecords(saveCourse, rows, before);
       const historySaved = rememberDictionaryChange(draftStorage(), saveScope, saveCourse, before, rows, actionDescription || "dictionary change");
       if (destroyed || saveCourse !== activeSlug || saveScope !== (config?.url || "local")) {
         try {
@@ -1497,6 +1503,13 @@ export async function mountDictionaryEditor(root, {
     openCloudSettingsModal({
       url: config?.url ?? "",
       anonKey: config?.anonKey ?? "",
+      onAuthorize: isExtension && globalThis.chrome?.permissions
+        ? saved => {
+            const { hostname, protocol } = new URL(saved.url);
+            return (protocol === "https:" && hostname.endsWith(".supabase.co")) || (protocol === "http:" && hostname === "127.0.0.1")
+              ? undefined : requestExtensionSiteAccess(saved.url);
+          }
+        : undefined,
       onSave: async (saved) => {
         if (workspace) persistEditorDraft();
         setStoredSupabaseConfig(saved);
@@ -1757,6 +1770,29 @@ export async function mountDictionaryEditor(root, {
   function exportRows() {
     return getActiveRows().filter((r) => r.text?.trim() && r.substitution?.trim());
   }
+  function updateJawsExportPreview() {
+    const rows = workspace ? JSON.parse(savedRowsSnapshot) : exportRows();
+    const skipped = [];
+    const preview = buildJawsDictionary(jawsSbakRows(rows, { skipped }));
+    skipped.push(...preview.skipped);
+    root.querySelector("#hs-dict-ed-sbak-summary").textContent =
+      `${preview.included} ${preview.included === 1 ? "entry" : "entries"} in the JAWS file${skipped.length ? ` · ${skipped.length} skipped` : ""}.`;
+    const details = root.querySelector("#hs-dict-ed-sbak-skipped");
+    details.hidden = !skipped.length;
+    details.querySelector("ul").replaceChildren(...skipped.map(({ text, reason }) => {
+      const item = document.createElement("li"); item.textContent = `${text} (${reason})`; return item;
+    }));
+    root.querySelector("#hs-dict-ed-sbak-status").textContent = "";
+  }
+  root.querySelector("#hs-dict-ed-copy-jaws").addEventListener("click", async () => {
+    const status = root.querySelector("#hs-dict-ed-sbak-status");
+    const filename = `${getFilePrefix()}_jaws_dictionary.sbak`;
+    const steps = [...root.querySelectorAll(".hs-dict-editor-sbak-steps li")].map((item, index) => `${index + 1}. ${item.textContent}`);
+    try {
+      await navigator.clipboard.writeText([`Import the class dictionary (${filename})`, "", ...steps].join("\n"));
+      status.textContent = "Student instructions copied.";
+    } catch { status.textContent = "Copy is unavailable. Select and copy the steps under Student import instructions."; }
+  });
 
   root.querySelector("#hs-dict-ed-export-apple").addEventListener("click", () => {
     const rows = exportRows();
@@ -1784,8 +1820,7 @@ export async function mountDictionaryEditor(root, {
       for (const entry of backup.entries) zip.file(entry.name, entry.bytes, { compression: "DEFLATE" });
       const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", mimeType: "application/octet-stream" });
       await saveBlobAsFile(`${getFilePrefix()}_jaws_dictionary.sbak`, blob);
-      const skipped = backup.skipped.length ? ` ${backup.skipped.length} skipped: ${backup.skipped.slice(0, 5).map(item => `${item.text} (${item.reason})`).join("; ")}${backup.skipped.length > 5 ? "; …" : ""}.` : "";
-      if (statusLine) statusLine.textContent = `Downloaded ${backup.included} pronunciation${backup.included === 1 ? "" : "s"} as a JAWS backup.${skipped}`;
+      if (statusLine) statusLine.textContent = `Downloaded ${backup.included} pronunciation${backup.included === 1 ? "" : "s"} as a JAWS backup.`;
     } catch (error) { showClassError(`Could not create the JAWS file: ${error.message}`); }
     finally { button.disabled = false; refreshWorkspaceSummary(); }
   });
@@ -1902,7 +1937,8 @@ export async function mountDictionaryEditor(root, {
     getCourseLabel: () => getActiveProfile()?.label || activeSlug,
     getRows: getActiveRows,
     getSavedRows: () => workspace ? JSON.parse(savedRowsSnapshot) : getActiveRows(),
-    unified: workspace, onReviewChanged: refreshWorkspaceSummary,
+    unified: workspace, sample, onReviewChanged: refreshWorkspaceSummary,
+    useHostedExtension: usesTeamProject,
     helperContainer: workspace ? root.querySelector("#hs-workspace-settings") : null,
     getLegacyScope: () => config?.url || "local", getCourseId: () => activeSlug,
     onUseLabPassage: () => loadReviewSession(draftStorage(), config?.url || "local").passage,

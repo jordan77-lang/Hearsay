@@ -1,5 +1,6 @@
 // Validate AI proposals against the source before offering dictionary changes.
 import { possibleLostExponents } from "./exponent-formatting.js";
+import { completeScriptTerms, containsScriptNotation, explicitScriptReading } from "./scripted-notation.js";
 // Local safety bounds, not a promise about the selected model's token window.
 export const AI_TEXT_LIMIT = 500000;
 export const AI_SUGGESTION_LIMIT = 300;
@@ -7,19 +8,22 @@ export const AI_SUGGESTION_LIMIT = 300;
 // English speech-engine replacements are prose/respelling, not IPA or a mix of scripts.
 // This restriction applies only to spoken replacements, never source notation.
 export function spokenWordingIssue(spoken) {
-  return /[^\x20-\x7e]/.test(String(spoken))
-    ? "Use plain English letters and punctuation for spoken wording. Replace phonetic symbols or text from other scripts before previewing or adding this term."
-    : "";
+  const text = String(spoken);
+  if (/[^\x20-\x7e]/.test(text)) {
+    return "Use plain English letters and punctuation for spoken wording. Replace phonetic symbols or text from other scripts before previewing or adding this term.";
+  }
+  if (/[a-z]-[A-Z]{3,}-[a-z]/.test(text)) return "Use lowercase syllables for a phonetic respelling. Capitals can change how a voice reads them.";
+  return "";
 }
 
 export function canEditAiPronunciation(item) {
+  if (item.review_kind === "context") return false;
   return item.review_kind !== "structure" || requiresExactTextApproval(item);
 }
 
-// Allow an instructor-chosen reading for a complete, explicitly written numeric
-// power. Do not extend this exception to lost formatting, units or equations.
+// Instructors can opt into exact readings for complete, explicit notation.
 export function requiresExactTextApproval(item) {
-  return item.review_kind === "structure" && /^[+−-]?\d+(?:\.\d+)?\s*(?:[×x]\s*10\s*)?(?:\^\s*(?:[+−-]?\d+|\([+−-]?\d+\)|\{[+−-]?\d+\})|[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)$/u.test(item.term);
+  return item.review_kind === "structure" && Boolean(explicitScriptReading(item.term));
 }
 
 // A reusable literal phrase, not regex or a promise about JAWS matching.
@@ -68,6 +72,7 @@ export function validateAiSuggestions(payload, source) {
   const suggestions = [], seen = new Set();
   let discarded = 0;
   let repairedExcerpts = 0;
+  let sourceScriptTerms;
   const discardedReasons = {};
   const discard = reason => { discarded++; discardedReasons[reason] = (discardedReasons[reason] || 0) + 1; };
   for (const item of payload.suggestions) {
@@ -83,22 +88,35 @@ export function validateAiSuggestions(payload, source) {
     evidence = sourceExcerpt(evidence, source);
     if (evidence === null) { discard("source excerpt did not match"); continue; }
     if (!evidence.includes(term)) { discard("term did not match its excerpt"); continue; }
+    // A word inside a longer word is not evidence for a standalone entry.
+    if (item.origin !== "manual" && /^[\p{L}\p{M}]+$/u.test(term) &&
+        !new RegExp(`(?<![\\p{L}\\p{N}\\p{M}])${term}(?![\\p{L}\\p{N}\\p{M}])`, "u").test(evidence)) {
+      discard("term did not match its excerpt"); continue;
+    }
     // Equals can denote a chemical bond. Keep short bond tokens eligible when
     // the model identifies chemical context; full equations still require review.
     const shortBond = /^(?:[A-Z][a-z]?[0-9]*)[=≡–-](?:[A-Z][a-z]?[0-9]*)$/.test(term) || /^\([=≡–-]\)$/.test(term);
     const scientificValue = /\d(?:\.\d+)?\s*[×x]\s*10\s*(?:\^\s*[({]?[+−-]?\d+|[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)/u.test(term);
-    const numericPower = /^[+−-]?\d+(?:\.\d+)?\s*(?:\^\s*[({]?[+−-]?\d+[)}]?|[⁺⁻]?[⁰¹²³⁴⁵⁶⁷⁸⁹]+)$/u.test(term);
+    const baselineNumericExpression = /^[+−-]?\d+(?:\.\d+)?\s*[-–−+]\s*\d+(?:\.\d+)?$/u.test(term);
     const lostFormatting = possibleLostExponents(term).length > 0;
     // A term the author added by hand is always theirs to word: units such as
     // kJ/mol or mol/L must stay editable. Lost-exponent warnings still apply.
     const manual = item.origin === "manual";
-    const structural = !manual && (lostFormatting || scientificValue || numericPower || /[\\\r\n]/.test(term) || (term.includes("=") && !shortBond));
-    const action = structural ? "review" : item.action;
+    const script = !manual && explicitScriptReading(term);
+    if (script && !(sourceScriptTerms ??= completeScriptTerms(source)).has(term)) {
+      discard("script was part of a longer token"); continue;
+    }
+    // Keep the existing reusable scientific-notation action when already chosen.
+    const reusablePower = script && /^[×x][ \u00a0\u202f]*10/u.test(term) && item.action === "dictionary";
+    const scripted = !reusablePower && (script || containsScriptNotation(term));
+    const structural = !manual && (lostFormatting || scientificValue || scripted || baselineNumericExpression || /[\\\r\n]/.test(term) || (term.includes("=") && !shortBond));
+    const contextReview = !manual && (item.review_kind === "context" || (item.action === "review" && /^\p{L}$/u.test(term)));
+    const action = structural || contextReview ? "review" : item.action;
     // A name needing pronunciation confirmation is still an editable term.
     // Migrate old responses/drafts that used the single generic review action.
     const nameLike = /^[\p{L}\p{M}]+(?:['’.-][\p{L}\p{M}]+)*$/u.test(term);
     const complexReview = action === "review" && !shortBond && /[≡+→⇌÷×\[\]\/]/u.test(term);
-    const review_kind = !manual && (structural || (!nameLike && (item.review_kind === "structure" || complexReview)))
+    const review_kind = contextReview ? "context" : !manual && (structural || (!nameLike && (item.review_kind === "structure" || complexReview)))
       ? "structure" : "pronunciation";
     // A vocabulary/glossary entry is not useful when it leaves speech unchanged.
     // Preserve case changes (NO -> no) and review-only structural findings.
@@ -113,7 +131,7 @@ export function validateAiSuggestions(payload, source) {
     const reason = lostFormatting && !originalReason.includes(confirmation)
       ? originalReason.slice(0, 999 - confirmation.length) + " " + confirmation : originalReason;
     suggestions.push({ term, spoken, evidence, reason, action, review_kind,
-      ignore_case: ["Yes", "No"].includes(item.ignore_case) ? item.ignore_case : defaultIgnoreCase(term),
+      ignore_case: script ? "No" : ["Yes", "No"].includes(item.ignore_case) ? item.ignore_case : defaultIgnoreCase(term),
       conflicts: typeof item.conflicts === "string" ? item.conflicts.trim().slice(0, 600) : "",
       pronunciationWarning: spokenWordingIssue(spoken) });
   }

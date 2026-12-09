@@ -1,7 +1,6 @@
 import { numericScriptsFromClipboard, possibleLostExponents, plainTextFromClipboardHtml } from "./core/exponent-formatting.js";
 
-// automatic: numeric superscripts/subscripts from clipboard formatting are
-// always kept as characters (H₂O, 10⁻³). It is not an option to switch off.
+// Keep explicit scripts when the formatted clipboard matches the plain text.
 export function bindExponentPaste(input, { onStatus = () => {}, automatic = false, includeSubscripts = false } = {}) {
   const host = document.createElement("div"); host.className = "hs-exponent-paste";
   const undo = document.createElement("button"); undo.type = "button"; undo.className = "ss-btn";
@@ -10,7 +9,7 @@ export function bindExponentPaste(input, { onStatus = () => {}, automatic = fals
   const warning = document.createElement("p"); warning.className = "ss-sub"; warning.setAttribute("role", "status");
   const offer = document.createElement("div"); offer.hidden = true;
   const message = document.createElement("p"); message.className = "ss-sub";
-  message.textContent = "Numeric superscript formatting is available in this paste. You can preserve it as superscript characters.";
+  message.textContent = "This paste includes superscript formatting. You can preserve it in the review text.";
   const accept = document.createElement("button"); accept.type = "button"; accept.className = "ss-btn";
   accept.textContent = "Preserve pasted superscripts"; accept.dataset.preserveSuperscripts = "true";
   offer.append(message, accept); host.append(warning, offer, undo); input.after(host);
@@ -28,7 +27,7 @@ export function bindExponentPaste(input, { onStatus = () => {}, automatic = fals
     proposal = null; offer.hidden = true; restoration = null; undo.hidden = true;
     const html = event.clipboardData?.getData("text/html") || "";
     const plain = (event.clipboardData?.getData("text/plain") || (automatic ? plainTextFromClipboardHtml(html) : "")).replace(/\r\n?/g, "\n");
-    const alternative = numericScriptsFromClipboard(plain, html, { includeSubscripts });
+    const alternative = numericScriptsFromClipboard(plain, html, { includeSubscripts, includeLetters: true });
     if (!alternative) return;
     const start = input.selectionStart ?? input.value.length, end = input.selectionEnd ?? start;
     const before = input.value.slice(0, start), after = input.value.slice(end);
@@ -39,7 +38,7 @@ export function bindExponentPaste(input, { onStatus = () => {}, automatic = fals
       if (typeof input.setRangeText === "function") input.setRangeText(alternative.text, start, end, "end");
       else { input.value = text; input.selectionStart = input.selectionEnd = start + alternative.text.length; }
       input.dispatchEvent(new Event("input", { bubbles: true }));
-      onStatus("Kept raised and lowered numbers from the pasted formatting (for example 10⁻³, H₂O).");
+      onStatus("Kept superscripts and subscripts from the pasted formatting.");
       return;
     }
     proposal = { expected: before + plain + after, text: before + alternative.text + after };
@@ -55,7 +54,7 @@ export function bindExponentPaste(input, { onStatus = () => {}, automatic = fals
     if (input.disabled || !proposal || input.value !== proposal.expected) return;
     input.value = proposal.text; proposal = null; offer.hidden = true;
     input.dispatchEvent(new Event("input", { bubbles: true }));
-    onStatus("Preserved numeric superscripts from clipboard formatting. Review the captured passage; the Google document has not been changed.");
+    onStatus("Preserved superscripts from clipboard formatting. Review the captured passage.");
     input.focus();
   }
   input.addEventListener("paste", paste); input.addEventListener("input", check); accept.addEventListener("click", preserve);

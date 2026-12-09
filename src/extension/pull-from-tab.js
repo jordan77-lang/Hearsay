@@ -13,7 +13,7 @@ export { pullSourceLabel };
  * @param {typeof chrome} chromeApi
  * @returns {Promise<{ ok: true, text: string, source: string, tabUrl?: string } | { ok: false, error: string }>}
  */
-export async function pullTextFromActiveTab(chromeApi = chrome) {
+export async function pullTextFromActiveTab(chromeApi = chrome, mode = "selection") {
   const tab = await resolvePullTargetTab(chromeApi);
   if (!tab?.id) {
     return {
@@ -27,16 +27,20 @@ export async function pullTextFromActiveTab(chromeApi = chrome) {
   if (!urlCheck.ok) return { ok: false, error: urlCheck.reason };
 
   try {
-    const results = await chromeApi.scripting.executeScript({
-      target: { tabId: tab.id, allFrames: true },
-      func: scrapePageTextInPage,
+    const inject = allFrames => chromeApi.scripting.executeScript({
+      target: { tabId: tab.id, allFrames }, func: scrapePageTextInPage, args: [mode],
     });
+    // Some pages include frames Chrome does not grant. The main frame can still be used.
+    const results = mode === "body" ? await inject(false) : await inject(true).catch(() => inject(false));
+    const active = await resolvePullTargetTab(chromeApi);
+    if (active?.id !== tab.id || active.url !== tab.url) return { ok: false, error: "The active tab changed. Return to the course page and try again." };
     const picked = pickBestScrapeResult(results);
     if (!picked?.text) {
       return {
         ok: false,
         error:
-          "Nothing to pull on that tab. Select text, click inside the quiz editor, or focus a text field — then try again.",
+          mode === "body" ? "No page text was readable. Try selecting or pasting text."
+            : "No readable selection. Select text and try again. For an embedded editor, allow its site or paste the selection.",
       };
     }
     return {
@@ -54,7 +58,7 @@ export async function pullTextFromActiveTab(chromeApi = chrome) {
       return {
         ok: false,
         error:
-          "Chrome blocked scripting on that tab. Reload the page, click it once, then Pull again. If it persists, reload the extension at chrome://extensions.",
+          "Chrome blocked this tab. Click the HearSay toolbar icon on the course tab, then try again. You can also paste the text.",
       };
     }
     if (/No tab with id|Receiving end does not exist/i.test(msg)) {

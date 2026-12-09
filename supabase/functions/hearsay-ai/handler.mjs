@@ -5,14 +5,12 @@ import { analyzeDictionaryText, CreateAiTimeoutError, parseCreateAiConfig } from
 
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
 const TIMEOUT_MS = 125_000;
-const cors = {
-  "Access-Control-Allow-Origin": PUBLISHED_ORIGIN,
+const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   Vary: "Origin",
 };
-const responseHeaders = { ...cors, "Cache-Control": "no-store" };
-const json = (body, status = 200) => Response.json(body, { status, headers: responseHeaders });
+const extensionOrigin = /^chrome-extension:\/\/[a-p]{32}$/;
 
 async function readBody(request) {
   const reader = request.body?.getReader();
@@ -38,9 +36,13 @@ async function readBody(request) {
 export function createHostedAiHandler({ readEnv, fetchImpl = fetch, analyze = analyzeDictionaryText }) {
   return async function handle(request) {
     const origin = request.headers.get("Origin");
-    if (origin && origin !== PUBLISHED_ORIGIN) {
+    if (origin && origin !== PUBLISHED_ORIGIN && !extensionOrigin.test(origin)) {
       return new Response(null, { status: 403, headers: { Vary: "Origin" } });
     }
+    // Unpacked installs may have different IDs. Team JWT validation, rather than
+    // the browser Origin header, authorizes every operation that uses ASU.
+    const cors = { ...corsHeaders, "Access-Control-Allow-Origin": origin || PUBLISHED_ORIGIN };
+    const json = (body, status = 200) => Response.json(body, { status, headers: { ...cors, "Cache-Control": "no-store" } });
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (request.method !== "POST") return json({ error: "Use POST for AI requests." }, 405);
     const path = new URL(request.url).pathname;

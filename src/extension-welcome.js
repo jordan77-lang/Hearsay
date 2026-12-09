@@ -12,16 +12,4 @@
   }
 
   document.getElementById("hs-ext-close")?.addEventListener("click", closeWelcomeTab);
-
-  document.getElementById("hs-ext-open-panel")?.addEventListener("click", () => {
-    chrome.windows.getLastFocused((win) => {
-      if (win?.id != null) {
-        chrome.sidePanel.open({ windowId: win.id }, () => {
-          closeWelcomeTab();
-        });
-      } else {
-        closeWelcomeTab();
-      }
-    });
-  });
 })();

@@ -2,44 +2,26 @@
 // scrapePageTextInPage — no imports inside that function).
 
 /**
- * Runs inside the target page frame. Prefer selection, then focused field, then body (top frame only).
- * @returns {{ text: string, source: 'selection'|'focused'|'body' } | null}
+ * Runs inside the target page frame. Whole-page capture is explicit and top-frame only.
  */
-export function scrapePageTextInPage() {
+export function scrapePageTextInPage(mode = "selection") {
   function capture(text, source, limit) {
-    return { text: text.slice(0, limit), source, truncated: text.length > limit, totalLength: text.length };
+    const end = /[\uD800-\uDBFF]/.test(text[limit - 1] || "") && text.length > limit ? limit - 1 : limit;
+    return { text: text.slice(0, end), source, truncated: text.length > limit, totalLength: text.length };
+  }
+  if (mode === "body") {
+    const body = window === window.top ? document.body?.innerText?.trim?.() : "";
+    return body ? capture(body, "body", 6000) : null;
+  }
+  const el = typeof document === "undefined" ? null : document.activeElement;
+  if (el?.tagName === "TEXTAREA" || el?.tagName === "INPUT") {
+    if (el.type === "password" || !Number.isInteger(el.selectionStart) || el.selectionEnd <= el.selectionStart) return null;
+    const selected = el.value.slice(el.selectionStart, el.selectionEnd).trim();
+    return selected ? capture(selected, "selection", 12000) : null;
   }
   const sel = window.getSelection?.()?.toString?.()?.trim?.();
   if (sel && sel.length > 0) {
     return capture(sel, "selection", 12000);
-  }
-
-  const el = document.activeElement;
-  if (el instanceof HTMLTextAreaElement) {
-    const v = el.value?.trim?.();
-    if (v) return capture(v, "focused", 12000);
-  }
-  if (el && /** @type {HTMLElement} */ (el).isContentEditable) {
-    const t = /** @type {HTMLElement} */ (el).innerText?.trim?.();
-    if (t) return capture(t, "focused", 12000);
-  }
-
-  const editable = document.querySelector(
-    '[contenteditable="true"]:focus, [role="textbox"]:focus, textarea:focus, input[type="text"]:focus',
-  );
-  if (editable) {
-    const t =
-      editable instanceof HTMLTextAreaElement || editable instanceof HTMLInputElement
-        ? editable.value?.trim?.()
-        : /** @type {HTMLElement} */ (editable).innerText?.trim?.();
-    if (t) return capture(t, "focused", 12000);
-  }
-
-  if (window !== window.top) return null;
-
-  const body = document.body?.innerText?.trim?.() ?? "";
-  if (body.length > 40) {
-    return capture(body, "body", 6000);
   }
   return null;
 }
@@ -70,13 +52,14 @@ export function pickBestScrapeResult(injectionResults) {
 
 /** @param {string | undefined} tabUrl */
 export function canPullFromTabUrl(tabUrl) {
-  if (!tabUrl) return { ok: false, reason: "No active tab. Click the page you want to read, then try again." };
+  if (!tabUrl) return { ok: false, reason: "Open the course tab and click the HearSay toolbar icon to grant access. You can also paste the text." };
   const lower = tabUrl.toLowerCase();
   if (
     lower.startsWith("chrome://") ||
     lower.startsWith("chrome-extension://") ||
     lower.startsWith("edge://") ||
-    lower.startsWith("https://chrome.google.com/webstore")
+    lower.startsWith("https://chrome.google.com/webstore") ||
+    lower.startsWith("https://chromewebstore.google.com/")
   ) {
     return { ok: false, reason: "Chrome and extension pages cannot be read. Open the course page you want to read first." };
   }

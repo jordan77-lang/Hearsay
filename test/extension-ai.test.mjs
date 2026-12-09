@@ -6,6 +6,8 @@ import { mountDictionaryEditor } from "../src/dictionary-editor.js";
 import { localRequestAllowed } from "../tools/local-request.mjs";
 import { loadSupabaseConfigFromBrowser } from "../src/supabase/dictionary-api.js";
 import { isSupabaseConnected } from "../src/supabase/connect-guard.js";
+import { TEAM_SUPABASE } from "../src/supabase/team-config.js";
+import { signInTeam } from "../src/supabase/team-auth.js";
 
 const id = "abcdefghijklmnopabcdefghijklmnop";
 const helper = "http://127.0.0.1:8123";
@@ -76,4 +78,38 @@ test("extension shows helper setup instead of silently hiding AI while normal ed
   assert.equal(env.root.querySelector("#hs-ai-analyze").disabled, true);
   assert.equal(env.root.querySelector("#hs-dict-ed-add").disabled, false);
   mounted.destroy();
+});
+
+test("the team-project side panel enables hosted AI after Team sign-in", async () => {
+  const env = setupDom({ connected: true });
+  env.storage.setItem("hearsay-supabase-config", JSON.stringify(TEAM_SUPABASE));
+  globalThis.location.protocol = "chrome-extension:";
+  const backend = globalThis.fetch, requests = [];
+  globalThis.fetch = (url, options) => {
+    assert.ok(!url.startsWith(helper), "the built-in team uses hosted AI");
+    if (url.includes("/auth/v1/token")) {
+      return Promise.resolve(Response.json({ access_token: "team-jwt", refresh_token: "fixture" }));
+    }
+    if (url.includes("/functions/v1/hearsay-ai/")) {
+      assert.equal(options.headers.Authorization, "Bearer team-jwt");
+      requests.push(url.split("/").at(-1));
+      return Promise.resolve(Response.json(url.endsWith("/status") ? { available: true } : { suggestions: [suggestion] }));
+    }
+    return backend(url.replace(TEAM_SUPABASE.url, "https://test.supabase.co"), options);
+  };
+  const mounted = await mountExtensionShell(env.root);
+  const $ = selector => env.root.querySelector(selector);
+  try {
+    await flush();
+    assert.equal($("#hs-ai-sign-in").hidden, false);
+    assert.equal($("#hs-ai-analyze").disabled, true);
+    await signInTeam(TEAM_SUPABASE, "test");
+    await flush();
+    $("#hs-ai-source").value = source;
+    $("#hs-ai-source").dispatchEvent(new Event("input"));
+    $("#hs-ai-analyze").click();
+    await flush();
+    assert.deepEqual(requests, ["status", "analyze"]);
+    assert.equal($("[data-spoken='0']").value, "milliliters");
+  } finally { mounted.destroy(); }
 });

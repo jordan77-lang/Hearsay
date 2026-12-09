@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
   "name": "HearSay – Course pronunciation assistant",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Pull text from the page you're viewing, preview screen-reader speech, and manage class pronunciation dictionaries.",
   "minimum_chrome_version": "116",
-  "permissions": ["activeTab", "scripting", "sidePanel", "tabs", "downloads"],
-  "host_permissions": ["https://*.supabase.co/*", "https://*/*", "http://*/*"],
+  "permissions": ["activeTab", "scripting", "sidePanel", "downloads"],
+  "host_permissions": ["https://*.supabase.co/*", "http://127.0.0.1/*"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
   "background": {
     "service_worker": "src/background.js",
     "type": "module"

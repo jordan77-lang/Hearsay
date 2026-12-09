@@ -3,10 +3,8 @@ import { mountThemeToggle, initTheme } from "./theme.js";
 // One live editor instance serves both views. Switching views never remounts
 // the passage, document importer, pending decisions or dictionary draft.
 //
-// Layout: a compact header (class + Settings), view tabs with the student
-// export beside them, and a save bar that appears only when changes are staged
-// or were just saved. Settings open as a panel over the page, not inline.
-export function arrangeWorkspace(root, { extension = false, initialView = "review", onAddTerm, onDiscard } = {}) {
+// The save bar shows staged changes while the class toolbar holds the save action.
+export function arrangeWorkspace(root, { extension = false, initialView = "review", onAddTerm, onDiscard, onOpenExport } = {}) {
   const main = root.querySelector("main"); main.classList.add("hs-workspace");
   const oldHeader = main.querySelector("header");
   const classCard = main.querySelector('[aria-label="Class, add terms, and import"]');
@@ -28,7 +26,7 @@ export function arrangeWorkspace(root, { extension = false, initialView = "revie
   oldHeader.querySelector('[data-slot="connection"]').append(note);
   oldHeader.querySelector('[data-slot="status"]').append(status, error);
 
-  // Save bar: hidden until there is something to save, an error, or a fresh save to undo.
+  // The save bar appears when there are staged changes or a blocking error.
   const bar = document.createElement("div"); bar.id = "hs-workspace-savebar"; bar.className = "hs-workspace-savebar"; bar.hidden = true;
   bar.setAttribute("role", "region"); bar.setAttribute("aria-label", "Unsaved dictionary changes");
   bar.innerHTML = `<div class="hs-workspace-savebar-inner">
@@ -37,9 +35,7 @@ export function arrangeWorkspace(root, { extension = false, initialView = "revie
       <div class="hs-workspace-savebar-actions" data-slot="save"></div>
     </div>`;
   const discard = document.createElement("button"); discard.id = "hs-workspace-discard"; discard.type = "button"; discard.className = "ss-btn"; discard.textContent = "Discard";
-  const undoSaved = document.createElement("button"); undoSaved.id = "hs-workspace-undo-saved"; undoSaved.type = "button"; undoSaved.className = "ss-btn"; undoSaved.textContent = "Undo";
-  const dismiss = document.createElement("button"); dismiss.id = "hs-workspace-savebar-close"; dismiss.type = "button"; dismiss.className = "ss-btn"; dismiss.textContent = "Close"; dismiss.setAttribute("aria-label", "Close save message");
-  bar.querySelector('[data-slot="save"]').append(discard, undoSaved, dismiss);
+  bar.querySelector('[data-slot="save"]').append(discard);
   save.classList.add("primary");
   save.textContent = "Save changes to class dictionary";
 
@@ -52,7 +48,6 @@ export function arrangeWorkspace(root, { extension = false, initialView = "revie
   // The single review editor handles new terms; keep legacy form nodes mounted
   // only to recover older browser drafts through their existing storage path.
   const legacyForm = classCard.querySelector(".hs-dict-editor-class-workspace");
-  const csv = legacyForm.querySelector(".hs-dict-editor-import-group");
   legacyForm.hidden = true;
 
   const tabRow = document.createElement("div"); tabRow.className = "hs-workspace-tabrow";
@@ -70,7 +65,8 @@ export function arrangeWorkspace(root, { extension = false, initialView = "revie
   // The connection note sits beside the class picker, before Settings.
   toolbar.querySelector('[data-slot="course"]').after(oldHeader.querySelector('[data-slot="connection"]'));
   const notes = document.createElement("div"); notes.className = "hs-workspace-notes";
-  notes.append(oldHeader.querySelector('[data-slot="status"]'));
+  const draftNote = document.createElement("p"); draftNote.className = "ss-sub"; draftNote.id = "hs-workspace-draft-note"; draftNote.hidden = true;
+  notes.append(oldHeader.querySelector('[data-slot="status"]'), draftNote);
   const review = document.createElement("section"); review.id = "hs-workspace-review"; review.setAttribute("role", "tabpanel"); review.setAttribute("aria-labelledby", "hs-workspace-review-tab"); review.append(assistant); assistant.hidden = false;
   const dictionary = document.createElement("section"); dictionary.id = "hs-workspace-dictionary"; dictionary.setAttribute("role", "tabpanel"); dictionary.setAttribute("aria-labelledby", "hs-workspace-dictionary-tab");
   const add = document.createElement("button"); add.type = "button"; add.className = "ss-btn primary"; add.id = "hs-workspace-add-term"; add.textContent = "Add a term";
@@ -124,7 +120,7 @@ export function arrangeWorkspace(root, { extension = false, initialView = "revie
   // One side panel at a time: opening Export closes Settings and vice versa.
   function setExport(open) {
     preparation.hidden = !open; prepareButton.setAttribute("aria-expanded", String(open));
-    if (open) { if (!settings.hidden) setSettings(false); const heading = preparation.querySelector("h2"); heading.setAttribute("tabindex", "-1"); heading.focus?.(); }
+    if (open) { if (!settings.hidden) setSettings(false); onOpenExport?.(); const heading = preparation.querySelector("h2"); heading.setAttribute("tabindex", "-1"); heading.focus?.(); }
     else prepareButton.focus?.();
   }
   const prepare = () => setExport(preparation.hidden);
@@ -137,36 +133,27 @@ export function arrangeWorkspace(root, { extension = false, initialView = "revie
   const addTerm = () => { showView("review"); onAddTerm?.(); };
   add.addEventListener("click", addTerm);
 
-  // "Just saved" lasts until the next change, a discard, or Close.
-  let previousTotal = 0, justSaved = false, discarding = false;
-  const onDiscardClick = () => { discarding = true; onDiscard?.(); };
-  const onUndoSaved = () => { if (!undo.disabled) undo.click(); };
-  const onDismiss = () => { justSaved = false; bar.hidden = true; main.classList.remove("has-savebar"); };
-  const onUndo = () => { justSaved = false; };
-  discard.addEventListener("click", onDiscardClick); undoSaved.addEventListener("click", onUndoSaved); dismiss.addEventListener("click", onDismiss);
-  undo.addEventListener("click", onUndo, true);
+  const onDiscardClick = () => onDiscard?.();
+  discard.addEventListener("click", onDiscardClick);
   if (extension) { initTheme(); mountThemeToggle(oldHeader.querySelector(".hs-workspace-theme")); }
   showView(current);
   return { showView, getView: () => current,
-    summary({ additions = [], replacements = [], removals = [], busy = false, editable = false, error: issue = "", classLabel = "", count = 0, plannedRows = [] }) {
+    summary({ additions = [], replacements = [], removals = [], busy = false, editable = false, hasDraft = false, error: issue = "", classLabel = "", count = 0, plannedRows = [] }) {
       const total = additions.length + replacements.length + removals.length;
-      if (total) { justSaved = false; discarding = false; }
-      else if (previousTotal && !issue) { justSaved = false; discarding = false; } // no "Changes saved" bar after saving
-      previousTotal = total;
       const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
       const parts = [[additions.length, "addition"], [replacements.length, "replacement"], [removals.length, "removal"]].filter(([n]) => n).map(([n, word]) => plural(n, word));
-      const summary = issue || (total ? `Not saved yet: ${parts.join(", ")}` : justSaved ? `Changes saved to ${classLabel}.` : "");
+      const summary = issue || (total ? `Changes ready to save: ${parts.join(", ")}` : "");
       if (root.querySelector("#hs-workspace-summary").textContent !== summary) root.querySelector("#hs-workspace-summary").textContent = summary;
       const list = root.querySelector("#hs-workspace-change-list"); list.hidden = !total;
       list.querySelector("ul").replaceChildren(...[["Add", additions], ["Replace", replacements], ["Remove", removals]].flatMap(([verb, terms]) => terms.map(term => { const item = document.createElement("li"), row = plannedRows.find(entry => entry.text === term); item.textContent = `${verb} ${term}${verb !== "Remove" && row ? ` → ${row.substitution}` : ""}`; return item; })));
       save.disabled = busy || !editable || !total;
-      save.textContent = busy ? "Saving…" : total ? `Save (${total})` : "Saved";
-      save.title = !editable ? "Choose your class (not the demo) to save" : total ? `Save ${total} change${total === 1 ? "" : "s"} to the ${classLabel} class dictionary` : "Everything is saved";
-      save.setAttribute("aria-label", total ? `Save ${total} change${total === 1 ? "" : "s"} to the class dictionary` : "Class dictionary saved");
+      save.textContent = busy ? "Saving…" : total ? `Save (${total})` : "Save changes";
+      save.title = !editable ? "Choose an editable class to save" : total ? `Save ${total} change${total === 1 ? "" : "s"} to the ${classLabel} class dictionary` : "Review or edit a term to prepare changes";
+      save.setAttribute("aria-label", total ? `Save ${total} change${total === 1 ? "" : "s"} to the class dictionary` : "Save changes to the class dictionary");
+      draftNote.hidden = !hasDraft || Boolean(total);
+      draftNote.textContent = draftNote.hidden ? "" : "Review draft on this device";
       discard.disabled = busy || !total; discard.hidden = !total;
-      undoSaved.hidden = !justSaved || total > 0; undoSaved.disabled = busy || undo.disabled;
-      dismiss.hidden = total > 0 || Boolean(issue);
-      const show = Boolean(total || issue || justSaved);
+      const show = Boolean(total || issue);
       bar.hidden = !show; main.classList.toggle("has-savebar", show);
       settingsButton.disabled = busy;
       prepareButton.disabled = busy;
@@ -175,6 +162,6 @@ export function arrangeWorkspace(root, { extension = false, initialView = "revie
       const exportButton = root.querySelector("#hs-dict-ed-export-jaws"); exportButton.disabled = busy || Boolean(total);
       const sbakButton = root.querySelector("#hs-dict-ed-export-sbak"); if (sbakButton) sbakButton.disabled = busy || Boolean(total);
     },
-    destroy() { tabs.removeEventListener("click", onTabs); tabs.removeEventListener("keydown", onKeys); settingsButton.removeEventListener("click", toggleSettings); settingsClose.removeEventListener("click", closeSettings); settings.removeEventListener("keydown", onSettingsKey); prepareButton.removeEventListener("click", prepare); add.removeEventListener("click", addTerm); discard.removeEventListener("click", onDiscardClick); undoSaved.removeEventListener("click", onUndoSaved); dismiss.removeEventListener("click", onDismiss); undo.removeEventListener("click", onUndo, true); window.removeEventListener("hashchange", onHash); },
+    destroy() { tabs.removeEventListener("click", onTabs); tabs.removeEventListener("keydown", onKeys); settingsButton.removeEventListener("click", toggleSettings); settingsClose.removeEventListener("click", closeSettings); settings.removeEventListener("keydown", onSettingsKey); prepareButton.removeEventListener("click", prepare); add.removeEventListener("click", addTerm); discard.removeEventListener("click", onDiscardClick); window.removeEventListener("hashchange", onHash); },
   };
 }

@@ -7,6 +7,7 @@ import { cancelSpeech } from "../src/speech.js";
 import { reviewSpeech, reviewSpeechWithMap } from "../src/core/review-speech.js";
 import { dictionaryHistory } from "../src/dictionary-history.js";
 import { combineWorkspaceChanges, rebaseWorkspaceRows } from "../src/core/workspace-changes.js";
+import JSZip from "jszip";
 
 const source = "Measure mL of HCl. Test lysozyme.";
 const items = [{ term: "mL", spoken: "milliliters", evidence: "Measure mL of HCl.", reason: "Unit.", action: "dictionary" }];
@@ -139,7 +140,7 @@ test("a save finishing after unmount cannot clear or overwrite a newer reopened 
   const env = await setup(); env.manual("lysozyme", "lye suh zime"); env.$("[data-action=approve][data-index='0']").click();
   const backend = globalThis.fetch; let release;
   globalThis.fetch = async (url, options) => {
-    if (String(url).includes("/entries") && options?.method === "DELETE" && !release) await new Promise(resolve => { release = resolve; });
+    if (String(url).endsWith("/rpc/hearsay_save_class_entries") && !release) await new Promise(resolve => { release = resolve; });
     return backend(url, options);
   };
   env.$("#hs-dict-ed-save").click(); await flush(); assert.equal(typeof release, "function");
@@ -243,9 +244,8 @@ test("Course content: upload or paste, one action row for AI and listening, sugg
   // Get AI suggestions and the listen controls share one row.
   const row = $("#hs-ai-analyze").parentElement;
   assert.ok(row.contains($("#hs-content-scope")));
-  // ‹ › sit under each cell's Play button.
-  assert.ok($("[data-voice=default]").contains($("#hs-content-previous")) && $("[data-voice=default]").contains($("#hs-content-next")));
-  assert.equal($("[data-voice=class]").querySelectorAll(".hs-step[data-step]").length, 2);
+  assert.ok($(".hs-speech-top").contains($("#hs-content-previous")) && $(".hs-speech-top").contains($("#hs-content-next")));
+  assert.equal($("#hs-content-cells").querySelectorAll(".hs-step[data-step]").length, 2);
   assert.equal($("#hs-content-pause"), null, "the play buttons double as pause");
   // Each reading has its play button beside it.
   assert.ok($("[data-voice=default]").contains($("#hs-content-hear-default")));
@@ -423,7 +423,7 @@ test("Get AI suggestions says so when it finds nothing new, for highlighted text
   Object.assign(box, { selectionStart: start, selectionEnd: start + 13 }); box.dispatchEvent(new Event("mouseup", { bubbles: true }));
   $("#hs-ai-analyze").click(); await flush();
   assert.equal($("#hs-ai-status").textContent, "No suggestions for the highlighted text. Nothing in it looks like it needs a class dictionary entry.");
-  assert.equal($("#hs-ai-status").previousElementSibling, $("#hs-ai-analyze").parentElement, "message sits right under the Get AI suggestions row");
+  assert.ok($(".hs-content-card").contains($("#hs-ai-status")), "the analysis result stays in the content area");
   delete document.activeElement; env.mounted.destroy();
   const saved = await setup({ rows: [row("mL", "milliliters")], suggestions: [items[0]] });
   saved.edit("#hs-ai-source", source); saved.$("#hs-ai-analyze").click(); await flush();
@@ -434,7 +434,7 @@ test("Get AI suggestions says so when it finds nothing new, for highlighted text
 test("Save sits in the top row, confirms what will be added, and leaving with unsaved changes warns", async () => {
   const env = await setup(); const { $ } = env;
   assert.ok($(".hs-workspace-tabrow").contains($("#hs-dict-ed-save")), "Save is in the top row");
-  assert.equal($("#hs-dict-ed-save").textContent, "Saved"); assert.equal($("#hs-dict-ed-save").disabled, true);
+  assert.equal($("#hs-dict-ed-save").textContent, "Save changes"); assert.equal($("#hs-dict-ed-save").disabled, true);
   env.edit("#hs-ai-source", source);
   env.manual("lysozyme", "lye suh zime"); $("[data-action=approve][data-index='0']").click();
   assert.equal($("#hs-dict-ed-save").textContent, "Save (1)"); assert.equal($("#hs-dict-ed-save").disabled, false);
@@ -445,7 +445,7 @@ test("Save sits in the top row, confirms what will be added, and leaving with un
   assert.match(asked, /Save to the .+ class dictionary\?/);
   assert.match(asked, /You are about to add 1 term:/);
   assert.match(asked, /\+ lysozyme → lye suh zime/);
-  assert.equal($("#hs-dict-ed-save").textContent, "Saved");
+  assert.equal($("#hs-dict-ed-save").textContent, "Save changes");
   const after = new env.window.Event("beforeunload", { cancelable: true }); env.window.dispatchEvent(after);
   assert.equal(after.defaultPrevented, false, "no warning once everything is saved");
   env.mounted.destroy();
@@ -495,7 +495,7 @@ test("highlighted text is all that is sent to the AI, and its suggestions join t
   assert.equal($("#hs-content-add").hidden, false);
   assert.equal($("#hs-content-add").textContent, "+ Add “Test lysozyme”");
   assert.ok($("#hs-ai-analyze").parentElement.contains($("#hs-content-add")));
-  assert.equal($("#hs-content-tools").hidden, true);
+  assert.equal($("#hs-content-manual-form").hidden, true);
   assert.ok($("#hs-ai-analyze").parentElement.contains($("#hs-ai-clear")), "Clear sits in the action row");
   assert.equal($("#hs-ai-clear").textContent, "Clear");
   globalThis.window.confirm = () => { throw new Error("adding to the queue must not ask to replace it"); };
@@ -547,4 +547,75 @@ test("review distinguishes saved readings from matching staged table changes", a
   assert.match(env.$("#hs-ai-results").textContent, /Staged dictionary reading \(not saved\): milliliters/);
   assert.equal(env.rows.get("chem113")[0].substitution, "m L");
   env.mounted.destroy();
+});
+
+test("sample link uses the demo and typing opens the manual term field", async () => {
+  const env = setupDom({ connected: true });
+  globalThis.location.search = "?sample=1";
+  const workspace = await mountHearSayWorkspace(env.root);
+  const $ = selector => env.root.querySelector(selector);
+  assert.equal($("#hs-dict-ed-class").value, "demo");
+  assert.equal(env.storage.getItem("hearsay-course-id"), "chem113");
+  assert.match($("#hs-ai-source").value, /5 mL/);
+  $("#hs-workspace-dictionary-tab").click();
+  $("#hs-workspace-add-term").click();
+  assert.equal($("#hs-content-manual-form").hidden, false);
+  assert.equal(document.activeElement.id, "hs-content-manual");
+  $("#hs-content-manual").value = "NaCl";
+  $("#hs-content-add-typed").click();
+  assert.match($("#hs-ai-results").textContent, /NaCl/);
+  workspace.destroy();
+});
+
+test("document sections merge into the existing review, preserve coverage after reload, and locate source", async () => {
+  const env = await setup({ suggestions: [items[0], lysozyme] });
+  const { $ } = env, calls = [];
+  const backend = globalThis.fetch;
+  let fail = false;
+  globalThis.fetch = async (url, options) => {
+    if (!url.endsWith("/api/createai/analyze")) return backend(url, options);
+    const { text } = JSON.parse(options.body);
+    calls.push(text);
+    if (fail) return Response.json({ error: "Analysis timed out." }, { status: 504 });
+    return Response.json({ suggestions: text.includes("lysozyme") ? [lysozyme] : [items[0]] });
+  };
+  const zip = new JSZip();
+  zip.file("word/document.xml", `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+    <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Materials</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Measure mL of HCl.</w:t></w:r></w:p>
+    <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Follow up</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Test lysozyme.</w:t></w:r></w:p>
+    </w:body></w:document>`);
+  const bytes = await zip.generateAsync({ type: "arraybuffer" });
+  const file = $("#hs-document-file");
+  Object.defineProperty(file, "files", { configurable: true, value: [{ name: "sample.docx", size: bytes.byteLength, arrayBuffer: async () => bytes }] });
+  file.dispatchEvent(new Event("change")); await flush();
+  assert.match($("#hs-ai-source").value, /Materials[\s\S]*Follow up/);
+  assert.equal($("#hs-document-sections").hidden, false);
+  $("#hs-document-analyze-section").click(); await flush();
+  assert.match(calls[0], /Materials/);
+  assert.doesNotMatch(calls[0], /Follow up/);
+  $("[data-action=approve][data-index='0']").click();
+  $("#hs-document-from").value = "1";
+  $("#hs-document-from").dispatchEvent(new Event("change"));
+  fail = true; $("#hs-document-analyze-section").click(); await flush();
+  assert.match($("#hs-document-coverage").textContent, /1 of 2/);
+  assert.match($("[data-decision='0']").textContent, /Approved/);
+  fail = false; $("#hs-document-analyze-section").click(); await flush();
+  assert.match(calls.at(-1), /Follow up/);
+  assert.doesNotMatch(calls.at(-1), /Materials/);
+  assert.match($("#hs-document-coverage").textContent, /2 of 2/);
+  $("#hs-ai-filter").value = "pending"; $("#hs-ai-filter").dispatchEvent(new Event("change"));
+  assert.equal($("[data-decision='0']").closest("article").hidden, true);
+  assert.equal($("[data-decision='1']").closest("article").hidden, false);
+  $("[data-action=source][data-index='1']").click();
+  assert.equal(document.activeElement.id, "hs-ai-source");
+  assert.match($("#hs-content-current").textContent, /lysozyme/i);
+  assert.match($("#hs-ai-source").value, /Materials[\s\S]*Follow up/);
+  env.mounted.destroy();
+  const reopened = await mountHearSayWorkspace(env.root);
+  assert.match($("#hs-document-coverage").textContent, /2 of 2/);
+  assert.equal($("#hs-ai-filter").value, "pending");
+  assert.match($("[data-decision='0']").textContent, /Approved/);
+  reopened.destroy();
 });

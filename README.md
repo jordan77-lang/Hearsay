@@ -14,19 +14,22 @@ music theory, and other classes via per-class Supabase dictionaries.
 
 ## Active author workflow (JAWS-first)
 
-Open `/workspace/`. **Review content** brings document import, paste, extension page capture, AI suggestions, manual term selection and browser speech previews into one passage and review queue. **Class dictionary** provides saved-entry search, staged table editing and CSV import; **Share with students** opens the JAWS export. Both views stay mounted, so switching preserves the source, sentence, document preview, queue and drafts.
+Choose **Open HearSay** on the home page to start reviewing, or choose **Try a sample passage** for an offline chemistry example. **Review content** brings document import, paste, extension page capture, AI suggestions, manual term entry and browser speech previews into one queue. **Class dictionary** provides saved-entry search and staged table editing. **Export dictionary** opens the JAWS download and student import instructions. Switching views preserves your place and draft.
 
-Choose a class once at the top of the workspace. **Settings** opens a side panel with project connection, class administration and the AI connection. Select source text or type a term, edit its reading in the same suggestion editor used for AI, listen, and approve. Table edits, deletions and CSV imports are also staged locally. A save bar appears at the bottom only when changes are staged; it summarizes additions, replacements and removals, and **Save** commits the combined batch with one Undo entry. Unapproved wording stays local. Shared changes are checked before save. **Refresh class checks, keep drafts** in Settings retains local wording, merges unrelated remote changes and asks about overlapping table changes; approvals must be reviewed again.
+Choose a class at the top of the workspace. Highlight source text or choose **Type a term**, edit the reading, listen, and approve. Use **Needs review**, **Conflicts**, or **Review later** to filter suggestions, and **Go to source sentence** to find a term in context. Table edits and approved readings stay in the browser until you save. **Save** checks for intervening changes and commits the class update in one database transaction. **Refresh class checks, keep drafts** in Settings retains your wording and asks you to review approvals against the latest dictionary.
+
+Before publishing a workspace that uses atomic saves, apply
+`supabase/migrations/20261209000100_atomic_class_dictionary_save.sql` to the team
+database. The function uses the project's existing table grants and row-level security.
 
 The extension offers Replace passage and Append selection in Review content, with page provenance, capture type and explicit truncation notices. It mounts the same workspace as the website. No passage-transfer buttons or separate Lab save path are used. Browser speech is an approximation, not a reproduction of JAWS in the source application.
 
 Old `/lab/` and `/dictionary/` bookmarks redirect into the shared workspace. Existing AI review keys and dictionary drafts are retained. An otherwise empty review recovers a previous Lab passage when it fits; **Recover previous Lab work** exposes older passages (split into sections if needed), term drafts and queue entries without overwriting a different AI passage. Previous Lab data is kept in its original storage key. Website and extension storage remain separate.
 
-When copying from Google Docs, use ordinary **Paste**. In Review content, numeric superscripts
-and subscripts are preserved automatically as characters when matching clipboard
-formatting is available: `5.00 × 10⁻³ M`, `H₂O`. **Use plain text from last paste**
-reverts that conversion before further edits; uncheck **Preserve numeric
-superscripts and subscripts on paste** to use ordinary plain text. The same source
+When copying from Google Docs, use ordinary **Paste**. In Review content,
+matching clipboard formatting preserves numeric scripts as characters such as
+`10⁻³` and `H₂O`, and letter scripts as markers such as `x^{n}` and `v_{initial}`.
+The same source
 field serves manual and AI review in the website and extension. Source documents
 are not changed. Fonts, tables and
 equation structure are not retained in these text fields; this is not a faithful
@@ -93,7 +96,7 @@ dictionary-worded accessible-text alternative.
 
 ## Hosted AI Dictionary Assistant (ASU CreateAI)
 
-On the published GitHub Pages workspace, use **Team sign-in** in **Settings** to
+On the published GitHub Pages workspace, use **Team sign-in** beside the AI action to
 enable **Get AI suggestions** once the Supabase function is deployed. The
 function verifies the team session, forwards the selected or pasted text and
 relevant class readings to ASU CreateAI, and returns suggestions. It does not
@@ -150,9 +153,9 @@ document text through the local helper.
    not sufficient reason to replace an instructor's wording.
 7. Review the shared additions/replacements/removals summary, then **Save changes to class dictionary**. One
    confirmation saves the batch with one Undo entry. A pre-save comparison detects
-   dictionary changes since analysis; **Refresh class checks** keeps draft wording
-   and asks you to review approvals against the latest dictionary. This is a
-   preflight check, not an atomic database lock against simultaneous writers.
+   dictionary changes since analysis. The database rechecks the same snapshot
+   inside the save transaction. **Refresh class checks** keeps draft wording
+   and asks you to review approvals against the latest dictionary.
 8. Listen to the same passage in the integrated preview, or open **Class dictionary**
    to maintain entries. Views share the current class and keep the passage, queue
    and drafts mounted. No passage handoff is needed.
@@ -165,17 +168,14 @@ a `.docx` or `.pdf` file up to 100 MB. For Google Docs, download **Microsoft Wor
 
 Extraction runs locally in the browser, including the extension. File bytes,
 embedded images, drawings and page screenshots are never submitted to ASU.
-**Get AI suggestions for this document** copies the complete extracted text into the shared
-content field and submits it in one ASU request, with the existing disclosed class
-reading/example context. Selecting a file only prepares a local preview. **Use text
-without AI** loads the extraction without an AI request and works when the
-helper is unavailable. The loaded text is saved in the current browser review draft;
-the original file is unchanged. Images, including equations inside images, are
-excluded from the extraction.
+Selecting a file loads the complete extracted text into the browser draft. Review
+the extraction and warnings, then choose **Get AI suggestions** for the entire
+text, or **Analyze part of the document** to select Word headings or PDF pages.
+The workspace records which sections were analyzed, retains previous decisions
+when analyzing a section, and lets you retry that section. Images and equations
+in images are excluded.
 
-Review the text preview and omission warnings, then select **Get AI suggestions for this
-document**. There is no section picker or 12,000-character splitting. HearSay's
-local bound is 500,000 extracted/pasted characters; PDFs are limited to 200 pages.
+HearSay's local bound is 500,000 extracted or pasted characters. PDFs are limited to 200 pages.
 The selected model must also fit the text, instructions, examples and response
 within its token limits. A model input-limit error preserves the complete text
 and previous review; HearSay does not silently truncate or retry just the opening
@@ -211,6 +211,18 @@ this development server as a public backend; shared deployment needs user
 authentication and usage controls.
 
 ### AI review in the Chrome extension
+
+On the built-in HearSay project, use **Team sign-in** beside **Get AI suggestions**
+in the side panel. The extension has its own sign-in and drafts. Hosted AI uses
+the same Supabase function as the website. Deploy the function with extension
+origin support before distributing v0.2.0.
+
+For capture, open the course tab and click the HearSay toolbar icon. **Pull selection**
+uses the highlighted text, while **Pull page text** captures visible top-level
+page text. **Embedded editor access** can grant access to a single additional
+site. For Google Docs, paste the selection or import a Word export.
+
+#### Custom projects using the local helper
 
 The extension uses the same inline review, batch approval, save, Undo, and
 per-class browser drafts. It never contains the ASU service token.
@@ -276,15 +288,14 @@ switch without another scan. Duplicate phrases already in the review are reused.
 The literal entry covers this exponent and spelling only; it is not a universal
 exponent parser or verified JAWS pattern rule. Confirm actual matching on the
 original document in JAWS. No regex capture/replacement support is assumed.
-The AI should not include the unit or replace an existing unit reading. Explicit
-numeric powers and scientific-notation values offer editable readings and
-listening controls. To save one, choose **Add a class dictionary entry for this
-exact expression**, then approve and save with the batch. This applies wherever
-that exact text matches in the class dictionary; it does not create a general
-exponent rule or modify the source document. Missing exponent formatting and
-whole equations still require structural review. Older local numeric review
-drafts gain these controls without another scan. Atomic units remain separate
-class pronunciation entries.
+The scan checks common explicit powers and subscripts for likely listening
+problems. Examples include `10⁻⁴` as “ten to the negative four”, `x²` as “x
+squared”, `T₂` as “T sub two”, and `H₂O` as “H two O”. It checks Unicode scripts
+and imported Word markers such as `x^{n}` and `T_{2}`. To save a literal reading,
+choose **Add a class dictionary entry for this exact expression**, then approve
+and save with the batch. Test the entry in JAWS on the original material.
+Ambiguous or flattened notation such as `10-4` and complex equations require
+source review. Atomic units remain separate class pronunciation entries.
 
 Extraction preserves Word run subscripts/superscripts with explicit script
 markers. Structured Word equations and figures are marked as omitted; these
@@ -466,7 +477,20 @@ Download **`download/hearsay-chrome-extension.zip`** from the site (or run `npm 
 
 **Pull from page** reads the course tab you have open (not the welcome tab). Click that page first, select text, then Pull.
 
-After you change extension files locally, run `npm run pack:extension` again and use **Load unpacked** on the same extracted folder (or re-extract the new zip).
+After you change extension files locally, run `npm run pack:extension` again and
+reload the same unpacked folder at `chrome://extensions` to keep its identity and drafts.
+The side panel checks the published release version when it opens. It offers
+**Download update** if a newer ZIP is available. GitHub Pages publishes the
+version file and ZIP in the same build.
+
+#### Chrome extension release rule
+
+1. Set the same release version in `manifest.json`, `package.json`, and
+   `package-lock.json`. Release tags use `v<version>`.
+2. Run `npm run pack:extension` and `npm run check:extension`.
+3. Commit the updated ZIP with the source. GitHub Actions checks the committed
+   ZIP against its sources before deploying. Run `npm run setup:hooks` once per
+   checkout to enable the same check before a local Git push.
 
 ### Tests
 

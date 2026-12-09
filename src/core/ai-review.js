@@ -14,12 +14,16 @@ function standaloneIgnoringCase(source, text) {
 const isShortEntry = text => /^[\p{L}µμ°]{1,3}$/u.test(text.trim());
 export function existingPronunciationsForPassage(rows, source) {
   if (!Array.isArray(rows)) return [];
-  return rows.filter(row => typeof row?.text === "string" && typeof row.substitution === "string" &&
+  const relevant = rows.filter(row => typeof row?.text === "string" && typeof row.substitution === "string" &&
     row.text.trim() && row.text.length <= 160 && row.substitution.trim() && row.substitution.length <= 300 &&
     // Short saved entries (single letters, unit symbols such as M, L, g, mL) are
     // always included: they cause most conflicts, even when absent from the passage.
     (isShortEntry(row.text) || (row.ignore_case === "No" ? source.includes(row.text) || standaloneIgnoringCase(source, row.text) : source.toLowerCase().includes(row.text.toLowerCase()))))
-    .sort((a, b) => b.text.length - a.text.length).slice(0, 80)
+    .sort((a, b) => b.text.length - a.text.length);
+  // Reserve room for short cases even when a long document matches many phrases.
+  const reserved = relevant.filter(row => isShortEntry(row.text)).slice(0, 24);
+  const selected = new Set(reserved);
+  return [...reserved, ...relevant.filter(row => !selected.has(row))].slice(0, 80)
     .map(row => ({ text: row.text, substitution: row.substitution, ignore_case: row.ignore_case === "No" ? "No" : "Yes" }));
 }
 

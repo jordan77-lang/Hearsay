@@ -10,7 +10,7 @@
 endobj
 4 0 obj
 <<
-/Length 8636
+/Length 8647
 >>
 stream
 0.200025 w
@@ -115,7 +115,7 @@ BT
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
 64. 503. Td
-(Class dictionary: search saved entries, stage edits, import CSV and prepare JAWS source.) Tj
+(Class dictionary: search saved entries, stage edits, and prepare a JAWS export.) Tj
 ET
 0.15 0.39 0.92 rg
 54. 490. m
@@ -148,14 +148,14 @@ BT
 12.6499999999999986 TL
 0.2 0.255 0.333 rg
 48. 433. Td
-(Choose the class at the top of the workspace. Settings \(top right\) opens a panel with the project) Tj
+(Choose a class in the toolbar. On the website, use Team sign-in beside Get AI suggestions. Settings) Tj
 ET
 BT
 /F1 11 Tf
 12.6499999999999986 TL
 0.2 0.255 0.333 rg
 48. 418. Td
-(connection, class administration and AI connection. Connection settings are remembered in this browser.) Tj
+(contains the project connection and class administration.) Tj
 ET
 BT
 /F1 11 Tf
@@ -195,14 +195,14 @@ BT
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
 80. 342. Td
-(Import DOCX or selectable-text PDF, paste content, or use Pull from page in the extension. Files are) Tj
+(Import DOCX or selectable-text PDF, paste content, or use Pull selection in the extension. Files are read) Tj
 ET
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
 80. 328. Td
-(read locally; images are excluded.) Tj
+(locally; images are excluded.) Tj
 ET
 0.15 0.39 0.92 rg
 70. 309. m
@@ -223,154 +223,161 @@ BT
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
 80. 310. Td
-(Check the extracted text and warnings, then choose Get AI suggestions for this document. All extracted) Tj
+(Import loads text into your draft. Check the extraction warnings. Choose Get AI suggestions for the) Tj
 ET
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
 80. 296. Td
-(text is sent in one request. DOCX is preferred. Use text without AI loads it for manual review. For pasted) Tj
+(entire passage or a highlight. Under Analyze part of the document, choose a Word section or PDF page) Tj
 ET
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
 80. 282. Td
-(text, choose Get AI suggestions. If text is highlighted in the box, only the highlight is sent and its) Tj
-ET
-BT
-/F1 10.5 Tf
-12.0749999999999993 TL
-0.2 0.255 0.333 rg
-80. 268. Td
-(suggestions join the current queue. Terms already in the class dictionary are not suggested again.) Tj
+(range to add suggestions to your existing queue. The section list shows what has been analyzed.) Tj
 ET
 0.15 0.39 0.92 rg
-70. 249. m
-70. 254.5228474983078968 65.5228474983079394 259. 60. 259. c
-54.4771525016920677 259. 50. 254.5228474983078968 50. 249. c
-50. 243.4771525016921032 54.4771525016920677 239. 60. 239. c
-65.5228474983079394 239. 70. 243.4771525016921032 70. 249. c
+70. 263. m
+70. 268.5228474983078968 65.5228474983079394 273. 60. 273. c
+54.4771525016920677 273. 50. 268.5228474983078968 50. 263. c
+50. 257.4771525016921032 54.4771525016920677 253. 60. 253. c
+65.5228474983079394 253. 70. 257.4771525016921032 70. 263. c
 f
 BT
 /F2 9 Tf
 10.3499999999999996 TL
 1. g
-57.5249999999999986 245. Td
+57.5249999999999986 259. Td
 (3) Tj
 ET
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-80. 250. Td
+80. 264. Td
 (HearSay accepts up to 500,000 text characters; the selected ASU model's token limit also applies. Limit) Tj
 ET
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-80. 236. Td
+80. 250. Td
 (errors keep the text and previous review. Nothing is silently shortened. AI review can miss terms.) Tj
 ET
 0.15 0.39 0.92 rg
-70. 217. m
-70. 222.5228474983078968 65.5228474983079394 227. 60. 227. c
-54.4771525016920677 227. 50. 222.5228474983078968 50. 217. c
-50. 211.4771525016921032 54.4771525016920677 207. 60. 207. c
-65.5228474983079394 207. 70. 211.4771525016921032 70. 217. c
+70. 231. m
+70. 236.5228474983078968 65.5228474983079394 241. 60. 241. c
+54.4771525016920677 241. 50. 236.5228474983078968 50. 231. c
+50. 225.4771525016921032 54.4771525016920677 221. 60. 221. c
+65.5228474983079394 221. 70. 225.4771525016921032 70. 231. c
 f
 BT
 /F2 9 Tf
 10.3499999999999996 TL
 1. g
-57.5249999999999986 213. Td
+57.5249999999999986 227. Td
 (4) Tj
 ET
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
+80. 232. Td
+(Choose a listening scope, then play either reading. Sentence and Word follow your cursor. The shared) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.2 0.255 0.333 rg
 80. 218. Td
-(In the same row, choose Listen to: Whole passage, Sentence, Word or Highlighted, then play Default) Tj
-ET
-BT
-/F1 10.5 Tf
-12.0749999999999993 TL
-0.2 0.255 0.333 rg
-80. 204. Td
-(JAWS or Class dictionary. Sentence and Word follow your cursor in the text box; Prev and Next step by) Tj
-ET
-BT
-/F1 10.5 Tf
-12.0749999999999993 TL
-0.2 0.255 0.333 rg
-80. 190. Td
-(sentence or word. The Default and Dictionary cells show both pronunciations, and the text being spoken) Tj
-ET
-BT
-/F1 10.5 Tf
-12.0749999999999993 TL
-0.2 0.255 0.333 rg
-80. 176. Td
-(is highlighted in the text box as it is read. The playing button becomes Stop.) Tj
+(arrows step through both previews, and Play becomes Pause during playback.) Tj
 ET
 0.15 0.39 0.92 rg
-70. 157. m
-70. 162.5228474983078968 65.5228474983079394 167. 60. 167. c
-54.4771525016920677 167. 50. 162.5228474983078968 50. 157. c
-50. 151.4771525016921032 54.4771525016920677 147. 60. 147. c
-65.5228474983079394 147. 70. 151.4771525016921032 70. 157. c
+70. 199. m
+70. 204.5228474983078968 65.5228474983079394 209. 60. 209. c
+54.4771525016920677 209. 50. 204.5228474983078968 50. 199. c
+50. 193.4771525016921032 54.4771525016920677 189. 60. 189. c
+65.5228474983079394 189. 70. 193.4771525016921032 70. 199. c
 f
 BT
 /F2 9 Tf
 10.3499999999999996 TL
 1. g
-57.5249999999999986 153. Td
+57.5249999999999986 195. Td
 (5) Tj
 ET
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-80. 158. Td
-(Under Add a term, highlight a phrase in the text box or type it, then choose Add term. Manual terms and) Tj
+80. 200. Td
+(Highlight a phrase and choose Add, or use Type a term and Add to review. Manual terms and AI) Tj
 ET
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-80. 144. Td
-(AI suggestions use the same pronunciation editor, including units such as kJ/mol.) Tj
+80. 186. Td
+(suggestions use the same pronunciation editor, including units such as kJ/mol.) Tj
 ET
 0.15 0.39 0.92 rg
-70. 125. m
-70. 130.5228474983078968 65.5228474983079394 135. 60. 135. c
-54.4771525016920677 135. 50. 130.5228474983078968 50. 125. c
-50. 119.4771525016921032 54.4771525016920677 115. 60. 115. c
-65.5228474983079394 115. 70. 119.4771525016921032 70. 125. c
+70. 167. m
+70. 172.5228474983078968 65.5228474983079394 177. 60. 177. c
+54.4771525016920677 177. 50. 172.5228474983078968 50. 167. c
+50. 161.4771525016921032 54.4771525016920677 157. 60. 157. c
+65.5228474983079394 157. 70. 161.4771525016921032 70. 167. c
 f
 BT
 /F2 9 Tf
 10.3499999999999996 TL
 1. g
-57.5249999999999986 121. Td
+57.5249999999999986 163. Td
 (6) Tj
 ET
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-80. 126. Td
+80. 168. Td
 (Edit, listen and approve entries. For supported scientific-notation suggestions, Use reusable entry covers) Tj
 ET
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-80. 112. Td
+80. 154. Td
 (a shared exponent phrase across coefficients; it is not a universal exponent rule.) Tj
+ET
+0.86 0.92 1. rg
+0.15 0.39 0.92 RG
+0.5 w
+52. 128. m
+560. 128. l
+562.2091389993231587 128. 564. 126.2091389993231587 564. 124. c
+564. 80. l
+564. 77.7908610006768413 561.7908610006768413 76. 560. 76. c
+52. 76. l
+49.7908610006768271 76. 48. 78.2091389993231587 48. 80. c
+48. 124. l
+48. 126.2091389993231587 50.2091389993231729 128. 52. 128. c
+h
+B
+BT
+/F3 10 Tf
+11.5 TL
+0.2 0.255 0.333 rg
+60. 106. Td
+(The passage and its formatting representation remain separate from pronunciation substitutions. Import does) Tj
+ET
+BT
+/F3 10 Tf
+11.5 TL
+0.2 0.255 0.333 rg
+60. 92. Td
+(not establish that JAWS will pronounce the source incorrectly.) Tj
 ET
 0.89 0.91 0.94 RG
 0.5 w
@@ -389,7 +396,7 @@ BT
 9.1999999999999993 TL
 0.392 0.455 0.545 rg
 523.3600000000000136 36. Td
-(Page 1 of 3) Tj
+(Page 1 of 2) Tj
 ET
 endstream
 endobj
@@ -403,540 +410,364 @@ endobj
 endobj
 6 0 obj
 <<
-/Length 8767
+/Length 8405
 >>
 stream
-2. w
-0.15 0.39 0.92 RG
-0.86 0.92 1. rg
-0.15 0.39 0.92 RG
 0.5 w
-52. 744. m
-560. 744. l
-562.2091389993231587 744. 564. 742.2091389993231587 564. 740. c
-564. 696. l
-564. 693.7908610006768413 561.7908610006768413 692. 560. 692. c
-52. 692. l
-49.7908610006768271 692. 48. 694.2091389993231587 48. 696. c
-48. 740. l
-48. 742.2091389993231587 50.2091389993231729 744. 52. 744. c
-h
-B
-BT
-/F3 10 Tf
-11.5 TL
-0.2 0.255 0.333 rg
-60. 722. Td
-(The passage and its formatting representation remain separate from pronunciation substitutions. Import does) Tj
-ET
-BT
-/F3 10 Tf
-11.5 TL
-0.2 0.255 0.333 rg
-60. 708. Td
-(not establish that JAWS will pronounce the source incorrectly.) Tj
-ET
+0.15 0.39 0.92 RG
 BT
 /F2 16 Tf
 18.3999999999999986 TL
 0.059 0.09 0.165 rg
-48. 676. Td
+48. 744. Td
 (Review queue and drafts) Tj
 ET
 0.15 0.39 0.92 RG
 2. w
-48. 666. m
-96. 666. l
+48. 734. m
+96. 734. l
 S
 0.15 0.39 0.92 rg
-54. 651. m
-54. 652.1045694996615794 53.1045694996615865 653. 52. 653. c
-50.8954305003384135 653. 50. 652.1045694996615794 50. 651. c
-50. 649.8954305003384206 50.8954305003384135 649. 52. 649. c
-53.1045694996615865 649. 54. 649.8954305003384206 54. 651. c
+54. 719. m
+54. 720.1045694996615794 53.1045694996615865 721. 52. 721. c
+50.8954305003384135 721. 50. 720.1045694996615794 50. 719. c
+50. 717.8954305003384206 50.8954305003384135 717. 52. 717. c
+53.1045694996615865 717. 54. 717.8954305003384206 54. 719. c
 f
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-64. 648. Td
-(Approve and next stages the reading; Skip and Review later retain the decision without publishing an entry.) Tj
+64. 716. Td
+(Approve stages a reading for saving. Filter the queue by Needs review, Conflicts or Review later. Use Go to) Tj
+ET
+BT
+/F1 10.5 Tf
+12.0749999999999993 TL
+0.2 0.255 0.333 rg
+64. 702. Td
+(source sentence to check the context.) Tj
 ET
 0.15 0.39 0.92 rg
-54. 635. m
-54. 636.1045694996615794 53.1045694996615865 637. 52. 637. c
-50.8954305003384135 637. 50. 636.1045694996615794 50. 635. c
-50. 633.8954305003384206 50.8954305003384135 633. 52. 633. c
-53.1045694996615865 633. 54. 633.8954305003384206 54. 635. c
+54. 689. m
+54. 690.1045694996615794 53.1045694996615865 691. 52. 691. c
+50.8954305003384135 691. 50. 690.1045694996615794 50. 689. c
+50. 687.8954305003384206 50.8954305003384135 687. 52. 687. c
+53.1045694996615865 687. 54. 687.8954305003384206 54. 689. c
 f
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-64. 632. Td
+64. 686. Td
 (Review wording, passage and sentence position persist for the class in this browser. Switching views keeps) Tj
 ET
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-64. 618. Td
+64. 672. Td
 (the document preview and current fields mounted.) Tj
 ET
 0.15 0.39 0.92 rg
-54. 605. m
-54. 606.1045694996615794 53.1045694996615865 607. 52. 607. c
-50.8954305003384135 607. 50. 606.1045694996615794 50. 605. c
-50. 603.8954305003384206 50.8954305003384135 603. 52. 603. c
-53.1045694996615865 603. 54. 603.8954305003384206 54. 605. c
+54. 659. m
+54. 660.1045694996615794 53.1045694996615865 661. 52. 661. c
+50.8954305003384135 661. 50. 660.1045694996615794 50. 659. c
+50. 657.8954305003384206 50.8954305003384135 657. 52. 657. c
+53.1045694996615865 657. 54. 657.8954305003384206 54. 659. c
 f
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-64. 602. Td
+64. 656. Td
 (When changes are staged, a save bar appears at the bottom of the window listing additions, replacements) Tj
 ET
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-64. 588. Td
-(and removals. Save publishes one combined batch and creates one Undo entry; right after saving, the bar) Tj
+64. 642. Td
+(and removals. Save publishes one combined batch and creates one Undo entry; after saving, the Class) Tj
 ET
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-64. 574. Td
-(offers Undo.) Tj
+64. 628. Td
+(dictionary view offers Undo last dictionary change.) Tj
 ET
 0.15 0.39 0.92 rg
-54. 561. m
-54. 562.1045694996615794 53.1045694996615865 563. 52. 563. c
-50.8954305003384135 563. 50. 562.1045694996615794 50. 561. c
-50. 559.8954305003384206 50.8954305003384135 559. 52. 559. c
-53.1045694996615865 559. 54. 559.8954305003384206 54. 561. c
+54. 615. m
+54. 616.1045694996615794 53.1045694996615865 617. 52. 617. c
+50.8954305003384135 617. 50. 616.1045694996615794 50. 615. c
+50. 613.8954305003384206 50.8954305003384135 613. 52. 613. c
+53.1045694996615865 613. 54. 613.8954305003384206 54. 615. c
 f
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-64. 558. Td
+64. 612. Td
 (A failed save retains drafts and approvals. Refresh class checks, keep drafts in Settings retains wording and) Tj
 ET
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-64. 544. Td
+64. 598. Td
 (requires renewed approval after shared dictionary changes.) Tj
 ET
 0.15 0.39 0.92 rg
-54. 531. m
-54. 532.1045694996615794 53.1045694996615865 533. 52. 533. c
-50.8954305003384135 533. 50. 532.1045694996615794 50. 531. c
-50. 529.8954305003384206 50.8954305003384135 529. 52. 529. c
-53.1045694996615865 529. 54. 529.8954305003384206 54. 531. c
+54. 585. m
+54. 586.1045694996615794 53.1045694996615865 587. 52. 587. c
+50.8954305003384135 587. 50. 586.1045694996615794 50. 585. c
+50. 583.8954305003384206 50.8954305003384135 583. 52. 583. c
+53.1045694996615865 583. 54. 583.8954305003384206 54. 585. c
 f
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-64. 528. Td
+64. 582. Td
 (Recover previous Lab work exposes older passages and term drafts. Existing Lab storage is kept.) Tj
 ET
 0.15 0.39 0.92 rg
-54. 515. m
-54. 516.1045694996615794 53.1045694996615865 517. 52. 517. c
-50.8954305003384135 517. 50. 516.1045694996615794 50. 515. c
-50. 513.8954305003384206 50.8954305003384135 513. 52. 513. c
-53.1045694996615865 513. 54. 513.8954305003384206 54. 515. c
+54. 569. m
+54. 570.1045694996615794 53.1045694996615865 571. 52. 571. c
+50.8954305003384135 571. 50. 570.1045694996615794 50. 569. c
+50. 567.8954305003384206 50.8954305003384135 567. 52. 567. c
+53.1045694996615865 567. 54. 567.8954305003384206 54. 569. c
 f
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-64. 512. Td
+64. 566. Td
 (Clear content and review clears that local review. Saved dictionary terms are kept.) Tj
 ET
 BT
 /F2 16 Tf
 18.3999999999999986 TL
 0.059 0.09 0.165 rg
-48. 486. Td
+48. 540. Td
 (Class dictionary) Tj
 ET
 0.15 0.39 0.92 RG
 2. w
-48. 476. m
-96. 476. l
+48. 530. m
+96. 530. l
 S
 BT
 /F1 11 Tf
 12.6499999999999986 TL
 0.2 0.255 0.333 rg
-48. 458. Td
-(Table edits, removals and CSV imports stay as local drafts until you choose Save in the save bar.) Tj
+48. 512. Td
+(Table edits and removals stay in this browser until you save to the class dictionary.) Tj
 ET
 BT
 /F1 11 Tf
 12.6499999999999986 TL
 0.2 0.255 0.333 rg
-48. 437. Td
-(Add a term returns to the shared review editor. Search and maintenance of saved entries remain available) Tj
+48. 491. Td
+(Add a term opens the manual entry field in the review editor. Search and maintenance of saved entries) Tj
 ET
 BT
 /F1 11 Tf
 12.6499999999999986 TL
 0.2 0.255 0.333 rg
-48. 422. Td
-(in Class dictionary.) Tj
+48. 476. Td
+(remain available in Class dictionary.) Tj
 ET
 BT
 /F1 11 Tf
 12.6499999999999986 TL
 0.2 0.255 0.333 rg
-48. 401. Td
+48. 455. Td
 (Discard in the save bar restores table entries and returns approvals to pending while keeping suggested) Tj
 ET
 BT
 /F1 11 Tf
 12.6499999999999986 TL
 0.2 0.255 0.333 rg
-48. 386. Td
+48. 440. Td
 (wording. Undo last dictionary change \(above the table\) checks for intervening shared edits before restoring) Tj
 ET
 BT
 /F1 11 Tf
 12.6499999999999986 TL
 0.2 0.255 0.333 rg
-48. 371. Td
+48. 425. Td
 (a saved batch.) Tj
 ET
 BT
 /F2 16 Tf
 18.3999999999999986 TL
 0.059 0.09 0.165 rg
-48. 344. Td
+48. 398. Td
 (Capture from your browser) Tj
 ET
 0.15 0.39 0.92 RG
 2. w
-48. 334. m
-96. 334. l
+48. 388. m
+96. 388. l
 S
 0.15 0.39 0.92 rg
-70. 315. m
-70. 320.5228474983079536 65.5228474983079394 325. 60. 325. c
-54.4771525016920677 325. 50. 320.5228474983079536 50. 315. c
-50. 309.4771525016920464 54.4771525016920677 305. 60. 305. c
-65.5228474983079394 305. 70. 309.4771525016920464 70. 315. c
+70. 369. m
+70. 374.5228474983079536 65.5228474983079394 379. 60. 379. c
+54.4771525016920677 379. 50. 374.5228474983079536 50. 369. c
+50. 363.4771525016920464 54.4771525016920677 359. 60. 359. c
+65.5228474983079394 359. 70. 363.4771525016920464 70. 369. c
 f
 BT
 /F2 9 Tf
 10.3499999999999996 TL
 1. g
-57.5249999999999986 311. Td
+57.5249999999999986 365. Td
 (1) Tj
 ET
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-80. 316. Td
+80. 370. Td
 (Open the source page, select text or focus its editor, then open the HearSay side panel.) Tj
 ET
 0.15 0.39 0.92 rg
-70. 297. m
-70. 302.5228474983079536 65.5228474983079394 307. 60. 307. c
-54.4771525016920677 307. 50. 302.5228474983079536 50. 297. c
-50. 291.4771525016920464 54.4771525016920677 287. 60. 287. c
-65.5228474983079394 287. 70. 291.4771525016920464 70. 297. c
+70. 351. m
+70. 356.5228474983079536 65.5228474983079394 361. 60. 361. c
+54.4771525016920677 361. 50. 356.5228474983079536 50. 351. c
+50. 345.4771525016920464 54.4771525016920677 341. 60. 341. c
+65.5228474983079394 341. 70. 345.4771525016920464 70. 351. c
 f
 BT
 /F2 9 Tf
 10.3499999999999996 TL
 1. g
-57.5249999999999986 293. Td
+57.5249999999999986 347. Td
 (2) Tj
 ET
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-80. 298. Td
-(In Review content, choose Replace passage or Append selection before Pull from page. Appending) Tj
+80. 352. Td
+(In Review content, choose Pull selection or Pull page text. Use Append selection to keep the existing) Tj
 ET
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-80. 284. Td
-(requires a selection.) Tj
+80. 338. Td
+(passage.) Tj
 ET
 0.15 0.39 0.92 rg
-70. 265. m
-70. 270.5228474983078968 65.5228474983079394 275. 60. 275. c
-54.4771525016920677 275. 50. 270.5228474983078968 50. 265. c
-50. 259.4771525016921032 54.4771525016920677 255. 60. 255. c
-65.5228474983079394 255. 70. 259.4771525016921032 70. 265. c
+70. 319. m
+70. 324.5228474983079536 65.5228474983079394 329. 60. 329. c
+54.4771525016920677 329. 50. 324.5228474983079536 50. 319. c
+50. 313.4771525016920464 54.4771525016920677 309. 60. 309. c
+65.5228474983079394 309. 70. 313.4771525016920464 70. 319. c
 f
 BT
 /F2 9 Tf
 10.3499999999999996 TL
 1. g
-57.5249999999999986 261. Td
+57.5249999999999986 315. Td
 (3) Tj
 ET
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-80. 266. Td
+80. 320. Td
 (The captured passage goes directly into the same source field used for import, paste and AI analysis.) Tj
 ET
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-80. 252. Td
+80. 306. Td
 (Capture details identify the page and warn about truncation.) Tj
 ET
 0.15 0.39 0.92 rg
-70. 233. m
-70. 238.5228474983078968 65.5228474983079394 243. 60. 243. c
-54.4771525016920677 243. 50. 238.5228474983078968 50. 233. c
-50. 227.4771525016921032 54.4771525016920677 223. 60. 223. c
-65.5228474983079394 223. 70. 227.4771525016921032 70. 233. c
+70. 287. m
+70. 292.5228474983079536 65.5228474983079394 297. 60. 297. c
+54.4771525016920677 297. 50. 292.5228474983079536 50. 287. c
+50. 281.4771525016920464 54.4771525016920677 277. 60. 277. c
+65.5228474983079394 277. 70. 281.4771525016920464 70. 287. c
 f
 BT
 /F2 9 Tf
 10.3499999999999996 TL
 1. g
-57.5249999999999986 229. Td
+57.5249999999999986 283. Td
 (4) Tj
 ET
 BT
 /F1 10.5 Tf
 12.0749999999999993 TL
 0.2 0.255 0.333 rg
-80. 234. Td
+80. 288. Td
 (Switch between Review content and Class dictionary without transferring text or losing your place.) Tj
 ET
 BT
 /F2 16 Tf
 18.3999999999999986 TL
 0.059 0.09 0.165 rg
-48. 202. Td
-(Share with students) Tj
+48. 256. Td
+(Export dictionary) Tj
 ET
 0.15 0.39 0.92 RG
 2. w
-48. 192. m
-96. 192. l
+48. 246. m
+96. 246. l
 S
 BT
 /F1 11 Tf
 12.6499999999999986 TL
 0.2 0.255 0.333 rg
-48. 174. Td
-(Share with students \(beside the view tabs\) opens the class export section. Save or discard staged) Tj
+48. 228. Td
+(Save or discard staged changes, then choose Export dictionary and Download JAWS dictionary \(.sbak\).) Tj
 ET
 BT
 /F1 11 Tf
 12.6499999999999986 TL
 0.2 0.255 0.333 rg
-48. 159. Td
-(changes before exporting.) Tj
+48. 213. Td
+(Check the file count and any skipped entries.) Tj
 ET
 BT
 /F1 11 Tf
 12.6499999999999986 TL
 0.2 0.255 0.333 rg
-48. 138. Td
-(JAWS source TSV is a preparation list, not a student-ready installer. Native JDF or SBAK packaging and) Tj
+48. 192. Td
+(Test the backup in JAWS on the original material. Use Copy student instructions when sharing the file. The) Tj
 ET
 BT
 /F1 11 Tf
 12.6499999999999986 TL
 0.2 0.255 0.333 rg
-48. 123. Td
-(actual JAWS validation are still required before distribution. Preserve students' personal pronunciations.) Tj
+48. 177. Td
+(JAWS source list \(.tsv\) is for preparation.) Tj
 ET
 BT
 /F2 16 Tf
 18.3999999999999986 TL
 0.059 0.09 0.165 rg
-48. 96. Td
+48. 150. Td
 (Typical workflow) Tj
 ET
 0.15 0.39 0.92 RG
 2. w
-48. 86. m
-96. 86. l
-S
-0.89 0.91 0.94 RG
-0.5 w
-48. 46. m
-564. 46. l
+48. 140. m
+96. 140. l
 S
 BT
-/F1 8 Tf
-9.1999999999999993 TL
-0.392 0.455 0.545 rg
-48. 36. Td
-(HearSay - Author user guide) Tj
-ET
-BT
-/F1 8 Tf
-9.1999999999999993 TL
-0.392 0.455 0.545 rg
-523.3600000000000136 36. Td
-(Page 2 of 3) Tj
-ET
-endstream
-endobj
-7 0 obj
-<</Type /Page
-/Parent 1 0 R
-/Resources 2 0 R
-/MediaBox [0 0 612. 792.]
-/Contents 8 0 R
->>
-endobj
-8 0 obj
-<<
-/Length 3096
->>
-stream
-2. w
-0.15 0.39 0.92 RG
-0.15 0.39 0.92 rg
-70. 743. m
-70. 748.5228474983078968 65.5228474983079394 753. 60. 753. c
-54.4771525016920677 753. 50. 748.5228474983078968 50. 743. c
-50. 737.4771525016921032 54.4771525016920677 733. 60. 733. c
-65.5228474983079394 733. 70. 737.4771525016921032 70. 743. c
-f
-BT
-/F2 9 Tf
-10.3499999999999996 TL
-1. g
-57.5249999999999986 739. Td
-(1) Tj
-ET
-BT
-/F1 10.5 Tf
-12.0749999999999993 TL
+/F1 11 Tf
+12.6499999999999986 TL
 0.2 0.255 0.333 rg
-80. 744. Td
-(Choose the class once.) Tj
-ET
-0.15 0.39 0.92 rg
-70. 725. m
-70. 730.5228474983078968 65.5228474983079394 735. 60. 735. c
-54.4771525016920677 735. 50. 730.5228474983078968 50. 725. c
-50. 719.4771525016921032 54.4771525016920677 715. 60. 715. c
-65.5228474983079394 715. 70. 719.4771525016921032 70. 725. c
-f
-BT
-/F2 9 Tf
-10.3499999999999996 TL
-1. g
-57.5249999999999986 721. Td
-(2) Tj
-ET
-BT
-/F1 10.5 Tf
-12.0749999999999993 TL
-0.2 0.255 0.333 rg
-80. 726. Td
-(Add course content.) Tj
-ET
-0.15 0.39 0.92 rg
-70. 707. m
-70. 712.5228474983078968 65.5228474983079394 717. 60. 717. c
-54.4771525016920677 717. 50. 712.5228474983078968 50. 707. c
-50. 701.4771525016921032 54.4771525016920677 697. 60. 697. c
-65.5228474983079394 697. 70. 701.4771525016921032 70. 707. c
-f
-BT
-/F2 9 Tf
-10.3499999999999996 TL
-1. g
-57.5249999999999986 703. Td
-(3) Tj
-ET
-BT
-/F1 10.5 Tf
-12.0749999999999993 TL
-0.2 0.255 0.333 rg
-80. 708. Td
-(Review suggestions and listen; add manual terms as needed.) Tj
-ET
-0.15 0.39 0.92 rg
-70. 689. m
-70. 694.5228474983078968 65.5228474983079394 699. 60. 699. c
-54.4771525016920677 699. 50. 694.5228474983078968 50. 689. c
-50. 683.4771525016921032 54.4771525016920677 679. 60. 679. c
-65.5228474983079394 679. 70. 683.4771525016921032 70. 689. c
-f
-BT
-/F2 9 Tf
-10.3499999999999996 TL
-1. g
-57.5249999999999986 685. Td
-(4) Tj
-ET
-BT
-/F1 10.5 Tf
-12.0749999999999993 TL
-0.2 0.255 0.333 rg
-80. 690. Td
-(Approve readings and review the combined change summary.) Tj
-ET
-0.15 0.39 0.92 rg
-70. 671. m
-70. 676.5228474983078968 65.5228474983079394 681. 60. 681. c
-54.4771525016920677 681. 50. 676.5228474983078968 50. 671. c
-50. 665.4771525016921032 54.4771525016920677 661. 60. 661. c
-65.5228474983079394 661. 70. 665.4771525016921032 70. 671. c
-f
-BT
-/F2 9 Tf
-10.3499999999999996 TL
-1. g
-57.5249999999999986 667. Td
-(5) Tj
-ET
-BT
-/F1 10.5 Tf
-12.0749999999999993 TL
-0.2 0.255 0.333 rg
-80. 672. Td
-(Save changes to the class dictionary.) Tj
-ET
-0.15 0.39 0.92 rg
-70. 653. m
-70. 658.5228474983078968 65.5228474983079394 663. 60. 663. c
-54.4771525016920677 663. 50. 658.5228474983078968 50. 653. c
-50. 647.4771525016921032 54.4771525016920677 643. 60. 643. c
-65.5228474983079394 643. 70. 647.4771525016921032 70. 653. c
-f
-BT
-/F2 9 Tf
-10.3499999999999996 TL
-1. g
-57.5249999999999986 649. Td
-(6) Tj
-ET
-BT
-/F1 10.5 Tf
-12.0749999999999993 TL
-0.2 0.255 0.333 rg
-80. 654. Td
-(Prepare and validate the student dictionary.) Tj
+48. 122. Td
+(Choose a class, add content, review and save readings, then test and share the JAWS export.) Tj
 ET
 0.89 0.91 0.94 RG
 0.5 w
@@ -955,17 +786,17 @@ BT
 9.1999999999999993 TL
 0.392 0.455 0.545 rg
 523.3600000000000136 36. Td
-(Page 3 of 3) Tj
+(Page 2 of 2) Tj
 ET
 endstream
 endobj
 1 0 obj
 <</Type /Pages
-/Kids [3 0 R 5 0 R 7 0 R ]
-/Count 3
+/Kids [3 0 R 5 0 R ]
+/Count 2
 >>
 endobj
-9 0 obj
+7 0 obj
 <<
 /Type /Font
 /BaseFont /Helvetica
@@ -975,7 +806,7 @@ endobj
 /LastChar 255
 >>
 endobj
-10 0 obj
+8 0 obj
 <<
 /Type /Font
 /BaseFont /Helvetica-Bold
@@ -985,7 +816,7 @@ endobj
 /LastChar 255
 >>
 endobj
-11 0 obj
+9 0 obj
 <<
 /Type /Font
 /BaseFont /Helvetica-Oblique
@@ -995,7 +826,7 @@ endobj
 /LastChar 255
 >>
 endobj
-12 0 obj
+10 0 obj
 <<
 /Type /Font
 /BaseFont /Helvetica-BoldOblique
@@ -1005,7 +836,7 @@ endobj
 /LastChar 255
 >>
 endobj
-13 0 obj
+11 0 obj
 <<
 /Type /Font
 /BaseFont /Courier
@@ -1015,7 +846,7 @@ endobj
 /LastChar 255
 >>
 endobj
-14 0 obj
+12 0 obj
 <<
 /Type /Font
 /BaseFont /Courier-Bold
@@ -1025,7 +856,7 @@ endobj
 /LastChar 255
 >>
 endobj
-15 0 obj
+13 0 obj
 <<
 /Type /Font
 /BaseFont /Courier-Oblique
@@ -1035,7 +866,7 @@ endobj
 /LastChar 255
 >>
 endobj
-16 0 obj
+14 0 obj
 <<
 /Type /Font
 /BaseFont /Courier-BoldOblique
@@ -1045,7 +876,7 @@ endobj
 /LastChar 255
 >>
 endobj
-17 0 obj
+15 0 obj
 <<
 /Type /Font
 /BaseFont /Times-Roman
@@ -1055,7 +886,7 @@ endobj
 /LastChar 255
 >>
 endobj
-18 0 obj
+16 0 obj
 <<
 /Type /Font
 /BaseFont /Times-Bold
@@ -1065,7 +896,7 @@ endobj
 /LastChar 255
 >>
 endobj
-19 0 obj
+17 0 obj
 <<
 /Type /Font
 /BaseFont /Times-Italic
@@ -1075,7 +906,7 @@ endobj
 /LastChar 255
 >>
 endobj
-20 0 obj
+18 0 obj
 <<
 /Type /Font
 /BaseFont /Times-BoldItalic
@@ -1085,7 +916,7 @@ endobj
 /LastChar 255
 >>
 endobj
-21 0 obj
+19 0 obj
 <<
 /Type /Font
 /BaseFont /ZapfDingbats
@@ -1094,7 +925,7 @@ endobj
 /LastChar 255
 >>
 endobj
-22 0 obj
+20 0 obj
 <<
 /Type /Font
 /BaseFont /Symbol
@@ -1107,32 +938,32 @@ endobj
 <<
 /ProcSet [/PDF /Text /ImageB /ImageC /ImageI]
 /Font <<
-/F1 9 0 R
-/F2 10 0 R
-/F3 11 0 R
-/F4 12 0 R
-/F5 13 0 R
-/F6 14 0 R
-/F7 15 0 R
-/F8 16 0 R
-/F9 17 0 R
-/F10 18 0 R
-/F11 19 0 R
-/F12 20 0 R
-/F13 21 0 R
-/F14 22 0 R
+/F1 7 0 R
+/F2 8 0 R
+/F3 9 0 R
+/F4 10 0 R
+/F5 11 0 R
+/F6 12 0 R
+/F7 13 0 R
+/F8 14 0 R
+/F9 15 0 R
+/F10 16 0 R
+/F11 17 0 R
+/F12 18 0 R
+/F13 19 0 R
+/F14 20 0 R
 >>
 /XObject <<
 >>
 >>
 endobj
-23 0 obj
+21 0 obj
 <<
 /Producer (jsPDF 2.5.2)
-/CreationDate (D:20261117140358-07'00')
+/CreationDate (D:20261209160555-07'00')
 >>
 endobj
-24 0 obj
+22 0 obj
 <<
 /Type /Catalog
 /Pages 1 0 R
@@ -1141,39 +972,37 @@ endobj
 >>
 endobj
 xref
-0 25
+0 23
 0000000000 65535 f 
-0000020985 00000 n 
-0000022818 00000 n 
+0000017381 00000 n 
+0000019206 00000 n 
 0000000015 00000 n 
 0000000120 00000 n 
-0000008808 00000 n 
-0000008913 00000 n 
-0000017732 00000 n 
-0000017837 00000 n 
-0000021054 00000 n 
-0000021179 00000 n 
-0000021310 00000 n 
-0000021444 00000 n 
-0000021582 00000 n 
-0000021706 00000 n 
-0000021835 00000 n 
-0000021967 00000 n 
-0000022103 00000 n 
-0000022231 00000 n 
-0000022358 00000 n 
-0000022487 00000 n 
-0000022620 00000 n 
-0000022722 00000 n 
-0000023070 00000 n 
-0000023156 00000 n 
+0000008819 00000 n 
+0000008924 00000 n 
+0000017444 00000 n 
+0000017569 00000 n 
+0000017699 00000 n 
+0000017832 00000 n 
+0000017970 00000 n 
+0000018094 00000 n 
+0000018223 00000 n 
+0000018355 00000 n 
+0000018491 00000 n 
+0000018619 00000 n 
+0000018746 00000 n 
+0000018875 00000 n 
+0000019008 00000 n 
+0000019110 00000 n 
+0000019456 00000 n 
+0000019542 00000 n 
 trailer
 <<
-/Size 25
-/Root 24 0 R
-/Info 23 0 R
-/ID [ <86BCFC2B95E5689ED60AEAEC7B5B354E> <86BCFC2B95E5689ED60AEAEC7B5B354E> ]
+/Size 23
+/Root 22 0 R
+/Info 21 0 R
+/ID [ <C1165117C10B614A8E9ED302D7FC9E4C> <C1165117C10B614A8E9ED302D7FC9E4C> ]
 >>
 startxref
-23260
+19646
 %%EOF
