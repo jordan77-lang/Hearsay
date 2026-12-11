@@ -1,6 +1,6 @@
 // Team sign-in: one shared Supabase account whose email is built in, so
 // authors only type the team password. Supabase row-level security (see
-// supabase/team-access.sql) lets anyone read and only this account edit.
+// supabase/team-access.sql) limits class access to this account.
 import { TEAM_EMAIL } from "./team-config.js";
 
 const SESSION_KEY = "hearsay-team-session";
@@ -31,7 +31,18 @@ export function isTeamSignedIn(url) {
 }
 
 /** Subscribe to sign-in / sign-out. Returns an unsubscribe function. */
-export function onTeamSessionChanged(listener) { listeners.add(listener); return () => listeners.delete(listener); }
+export function onTeamSessionChanged(listener) {
+  const sessionWindow = globalThis.window;
+  const onStorage = event => {
+    if (event.key === SESSION_KEY || event.key === null) listener(Boolean(readSession()));
+  };
+  listeners.add(listener);
+  sessionWindow?.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(listener);
+    sessionWindow?.removeEventListener("storage", onStorage);
+  };
+}
 
 /** Sign in with the team password. Throws a readable error when it fails. */
 export async function signInTeam({ url, anonKey }, password) {
@@ -54,8 +65,7 @@ export function signOutTeam() { writeSession(null); }
 
 /**
  * A valid access token for requests to this project, refreshing it shortly
- * before it expires. Null when not signed in (requests then use the public
- * key and can only read).
+ * before it expires. Null when the browser is signed out.
  */
 export async function teamAccessToken(url, anonKey) {
   const session = readSession();
@@ -68,9 +78,10 @@ export async function teamAccessToken(url, anonKey) {
         body: JSON.stringify({ refresh_token: session.refresh_token }),
       });
       const body = await response.json().catch(() => ({}));
+      if (readSession()?.refresh_token !== session.refresh_token) return null;
       if (!response.ok || !body.access_token) { writeSession(null); return null; }
       const next = toSession(url, body); writeSession(next); return next.access_token;
-    } catch { return session.access_token; } // offline: keep the session; the request decides
+    } catch { return readSession()?.refresh_token === session.refresh_token ? session.access_token : null; }
     finally { refreshing = null; }
   })();
   return refreshing;

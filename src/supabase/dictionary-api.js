@@ -505,7 +505,7 @@ export function createDictionaryApi(config) {
     return { count: merged.length };
   }
 
-  async function loadCourseDictionary(classSlug, { mergeBundled } = {}) {
+  async function loadCourseDictionary(classSlug, { shouldApply = () => true } = {}) {
     if (isDemoDictionaryId(classSlug)) {
       loadBundledChemistryDictionary("demo");
       return {
@@ -522,6 +522,7 @@ export function createDictionaryApi(config) {
     }
 
     const { rows, source, rulesTableMissing, fromEntries } = await fetchRulesWithMeta(classSlug);
+    if (!shouldApply()) return;
     const sourceLabel = fromEntries ? `supabase-entries:${classSlug}` : `supabase:${classSlug}`;
     if (!rows.length) {
       loadBareClassDictionary(`${sourceLabel}-empty`);
@@ -615,7 +616,7 @@ export function createDictionaryApi(config) {
     }
     const classes = (await fetchClassesWithMeta()).filter((c) => c.slug !== COMBINED_COURSE_ID);
     const raw = await fetchEntryPages(`class_slug=neq.${encodeURIComponent(COMBINED_COURSE_ID)}`, `class_slug.asc,${ENTRY_ORDER}`);
-    const entriesByClass = {};
+    const entriesByClass = Object.create(null);
     for (const r of raw ?? []) {
       const slug = r.class_slug;
       if (!entriesByClass[slug]) entriesByClass[slug] = [];
@@ -701,8 +702,9 @@ export function createDictionaryApi(config) {
         prefer: "return=minimal",
       });
       return { id: slug, label: displayLabel, sort_order };
-    } catch {
-      // legacy greenfield projects use courses table
+    } catch (error) {
+      // Only projects without the classes table use the legacy courses table.
+      if (!isMissingTableError(error)) throw error;
     }
 
     const rows = await client.rest("courses?order=sort_order.desc&limit=1&select=sort_order");

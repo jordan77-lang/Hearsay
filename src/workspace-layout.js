@@ -17,9 +17,9 @@ export function arrangeWorkspace(root, { extension = false, initialView = "revie
   const save = root.querySelector("#hs-dict-ed-save"), undo = root.querySelector("#hs-dict-ed-undo");
   const note = root.querySelector("#hs-dict-ed-connect-note"), status = root.querySelector("#hs-dict-ed-status"), error = root.querySelector("#hs-dict-ed-error");
   oldHeader.innerHTML = `${extension
-      ? '<div class="hs-workspace-title"><h1 class="ss-title">HearSay</h1><span class="hs-workspace-theme"></span></div>'
+      ? '<div class="hs-workspace-title"><h1 class="ss-title"><img src="../icon32.png" alt="" width="24" height="24" />HearSay</h1><span class="hs-workspace-theme"></span></div>'
       : '<h1 class="hs-visually-hidden">HearSay</h1>'}
-    <div class="hs-workspace-toolbar"><div data-slot="course"></div><button type="button" class="ss-btn hs-icon-btn" id="hs-workspace-settings-toggle" aria-expanded="false" aria-controls="hs-workspace-settings" aria-label="Settings" title="Settings"><span aria-hidden="true">⚙</span></button></div>
+    <div class="hs-workspace-toolbar"><div data-slot="course"></div><button type="button" class="ss-btn" id="hs-workspace-settings-toggle" aria-expanded="false" aria-controls="hs-workspace-settings">Settings</button></div>
     <div data-slot="connection"></div>
     <div data-slot="status"></div>`;
   oldHeader.querySelector('[data-slot="course"]').append(course);
@@ -43,6 +43,11 @@ export function arrangeWorkspace(root, { extension = false, initialView = "revie
   settings.setAttribute("aria-labelledby", "hs-workspace-settings-h"); settings.className = "hs-workspace-settings";
   settings.innerHTML = `<div class="hs-workspace-settings-head"><h2 id="hs-workspace-settings-h" class="hs-dict-editor-card-title">Settings</h2><button type="button" class="ss-btn" id="hs-workspace-settings-close">Close</button></div>`;
   settings.append(connection, classCard);
+  const classError = document.createElement("p");
+  classError.className = "ss-dict-error hidden";
+  classError.id = "hs-workspace-class-error";
+  classError.setAttribute("role", "alert");
+  classCard.querySelector("h2").after(classError);
   classCard.querySelector("#hs-dict-ed-pull").textContent = "Refresh class checks, keep drafts";
   classCard.querySelector("h2").textContent = "Manage classes";
   // The single review editor handles new terms; keep legacy form nodes mounted
@@ -57,10 +62,9 @@ export function arrangeWorkspace(root, { extension = false, initialView = "revie
   const prepareButton = document.createElement("button"); prepareButton.type = "button"; prepareButton.className = "ss-btn"; prepareButton.id = "hs-workspace-prepare"; prepareButton.textContent = "Export dictionary";
   prepareButton.setAttribute("aria-expanded", "false"); prepareButton.setAttribute("aria-controls", "hs-workspace-preparation");
   tabRow.append(tabs);
-  // One row: tabs on the left, class picker and Settings on the right. The
-  // connection note and status share one small line under it.
+  // The class toolbar follows the tabs in reading order.
   const toolbar = oldHeader.querySelector(".hs-workspace-toolbar"); tabRow.append(toolbar);
-  // Save is always visible in the top row, before Settings.
+  // Save and Export stay in the class toolbar, before Settings.
   toolbar.querySelector("#hs-workspace-settings-toggle").before(save, prepareButton);
   // The connection note sits beside the class picker, before Settings.
   toolbar.querySelector('[data-slot="course"]').after(oldHeader.querySelector('[data-slot="connection"]'));

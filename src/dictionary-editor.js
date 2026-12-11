@@ -164,9 +164,9 @@ export async function mountDictionaryEditor(root, {
   let config = await loadSupabaseConfigFromBrowser();
   let api = config?.url && config?.anonKey ? createDictionaryApi(config) : null;
   let classProfiles = [];
-  let entriesByClass = {};
+  let entriesByClass = Object.create(null);
   let legacyEntrySlugs = new Set();
-  let activeSlug = sample ? DEMO_DICTIONARY_ID : getStoredCourseId();
+  let activeSlug = sample || needsTeamSignIn() ? DEMO_DICTIONARY_ID : getStoredCourseId();
   if (activeSlug === COMBINED_COURSE_ID) activeSlug = DEMO_DICTIONARY_ID;
   let filter = "";
   let searchField = "all";
@@ -179,6 +179,7 @@ export async function mountDictionaryEditor(root, {
   let aiAssistant = null;
   let workspaceUi = null;
   let switchingClass = false;
+  let closeStarter = null;
 
   function draftStorage() { try { return localStorage; } catch { return null; } }
   function draftKey() { return `hearsay-editor-draft:${config?.url || "local"}:${activeSlug}`; }
@@ -519,13 +520,13 @@ export async function mountDictionaryEditor(root, {
   }
 
   function showClassError(msg) {
-    if (!msg) {
-      errorEl.textContent = "";
-      errorEl.classList.add("hidden");
-      return;
+    const settingsError = root.querySelector("#hs-workspace-class-error");
+    const target = settingsError && !root.querySelector("#hs-workspace-settings").hidden ? settingsError : errorEl;
+    for (const notice of [errorEl, settingsError]) {
+      if (!notice) continue;
+      notice.textContent = notice === target ? msg : "";
+      notice.classList.toggle("hidden", !notice.textContent);
     }
-    errorEl.textContent = msg;
-    errorEl.classList.remove("hidden");
   }
 
   // Advisory only: show how this term would interact with the rules already in
@@ -580,6 +581,10 @@ export async function mountDictionaryEditor(root, {
   }
 
   function guardSupabase(feature, { alert = false } = {}) {
+    if (needsTeamSignIn()) {
+      showClassError("Sign in to manage class dictionaries.");
+      return false;
+    }
     const ok = requireSupabaseConnection({
       feature,
       api,
@@ -591,11 +596,12 @@ export async function mountDictionaryEditor(root, {
   }
 
   function guardEditableClass(feature) {
+    if (!guardSupabase(feature)) return false;
     if (isDemoDictionaryId(activeSlug)) {
-      showClassError("Demo dictionary is read-only. Connect Supabase and select your class to edit.");
+      showClassError("Select a class dictionary to make changes. The demo dictionary is read-only.");
       return false;
     }
-    return guardSupabase(feature);
+    return true;
   }
 
   async function tryAddNewTerm() {
@@ -675,18 +681,11 @@ export async function mountDictionaryEditor(root, {
   }
   // The built-in team project only accepts edits from the signed-in team account.
   function usesTeamProject() { return Boolean(TEAM_SUPABASE.url) && String(config?.url ?? "").replace(/\/+$/, "") === TEAM_SUPABASE.url; }
-  function needsTeamSignIn() { return usesTeamProject() && !isTeamSignedIn(TEAM_SUPABASE.url); }
-  async function ensureTeamSignIn(reason) {
-    if (!needsTeamSignIn()) return true;
-    const ok = await openTeamSignIn({ config: TEAM_SUPABASE, reason });
-    updateConnectNote();
-    return ok;
-  }
+  function needsTeamSignIn() { return !isTeamSignedIn(TEAM_SUPABASE.url); }
   async function saveWorkspaceChanges() {
-    if (!isDemoDictionaryId(activeSlug) && !(await ensureTeamSignIn("Enter the team password to save to the class dictionary."))) return false;
     const plan = aiAssistant?.getPlan();
     if (!plan || plan.busy || saving || !guardEditableClass("Saving dictionary changes")) return false;
-    const baseline = JSON.parse(savedRowsSnapshot), original = cloneRows(getActiveRows()), requestScope = `${config?.url}:${activeSlug}`;
+    const baseline = JSON.parse(savedRowsSnapshot), original = cloneRows(getActiveRows()), requestScope = `${config?.url}:${activeSlug}`, requestApi = api;
     try {
       if (plan.approved.length && plan.sourceChanged) throw new Error("The passage changed. Restore the analyzed passage or analyze it again before saving approvals.");
       if (plan.approved.length && !sameDictionaryRows(plan.baseline, baseline)) throw new Error("The saved dictionary changed during review. In Settings, refresh class checks, then approve your readings again.");
@@ -703,7 +702,7 @@ export async function mountDictionaryEditor(root, {
       if (!window.confirm(message)) return false;
       aiAssistant.setSaving(true); setActiveRows(next);
       const success = await saveActiveClass({ skipConfirm: true, expectedBefore: legacyEntrySlugs.has(activeSlug) ? [] : baseline, actionDescription: `Class workspace: ${changes.additions.length + changes.replacements.length + changes.removals.length} changes` });
-      if (destroyed || requestScope !== `${config?.url}:${activeSlug}`) return success;
+      if (destroyed || requestApi !== api || requestScope !== `${config?.url}:${activeSlug}`) return success;
       if (success) aiAssistant.markSaved();
       else { setActiveRows(original); previewActiveDictionary(); renderTable(); persistEditorDraft(); }
       return success;
@@ -751,11 +750,12 @@ export async function mountDictionaryEditor(root, {
   }
 
   function updateConnectNote() {
-    const signedIn = isSupabaseConnected();
+    const teamIn = !needsTeamSignIn();
+    const connected = isSupabaseConnected();
     const cloudButton = root.querySelector("#hs-dict-ed-cloud");
-    if (cloudButton) cloudButton.textContent = signedIn ? "Connection settings" : "☁ Connect";
+    if (cloudButton) cloudButton.textContent = connected ? "Connection settings" : "☁ Connect";
     const demo = isDemoDictionaryId(activeSlug);
-    const fullNote = signedIn
+    const fullNote = !teamIn ? "Sign in to open and edit class dictionaries." : connected
       ? demo
         ? "Connected — demo dictionary is read-only. Select your class to edit and save terms."
         : workspace ? "Cloud dictionary connected." : "Connected — edits save automatically to Supabase for the active class."
@@ -764,25 +764,22 @@ export async function mountDictionaryEditor(root, {
         : "Not connected — use ☁ Connect before saving or editing class terms.";
     // In the workspace the note sits beside the class picker, so it is short;
     // the full sentence stays available as its tooltip.
-    const team = usesTeamProject(), teamIn = team && isTeamSignedIn(TEAM_SUPABASE.url);
-    connectNote.textContent = !workspace ? fullNote : signedIn
-      ? demo ? "Demo: read-only" : team ? (teamIn ? "Signed in" : "Read-only") : "Connected"
-      : demo ? "Offline demo" : "Not connected";
-    connectNote.title = team && !teamIn && !demo ? "Anyone can listen and review. Sign in with the team password (Save asks for it) to edit this class dictionary." : fullNote;
-    connectNote.classList.toggle("is-connected", signedIn && (!team || teamIn || demo));
+    connectNote.textContent = !workspace ? fullNote : !teamIn ? "Demo: read-only" : connected ? "Signed in" : "Not connected";
+    connectNote.title = fullNote;
+    connectNote.classList.toggle("is-connected", connected && teamIn);
     const teamButton = root.querySelector("#hs-dict-ed-team");
-    if (teamButton) { teamButton.hidden = !team; teamButton.textContent = teamIn ? "Sign out of team" : "Team sign-in"; }
-    connectSection?.classList.toggle("is-connected", signedIn);
-    connectSection?.classList.toggle("needs-connect", !signedIn);
+    if (teamButton) { teamButton.hidden = false; teamButton.textContent = teamIn ? "Sign out of team" : "Team sign-in"; }
+    connectSection?.classList.toggle("is-connected", connected && teamIn);
+    connectSection?.classList.toggle("needs-connect", !connected || !teamIn);
     classSelect.disabled = saving;
     pullBtn.disabled = saving || demo;
     saveBtn.disabled = saving || demo;
-    saveBtn.title = signedIn ? "Save all rows to Supabase" : supabaseConnectMessage("Saving this class");
-    pullBtn.title = signedIn ? "Reload all classes from Supabase" : supabaseConnectMessage("Pulling from Supabase");
+    saveBtn.title = teamIn ? "Save this class dictionary" : fullNote;
+    pullBtn.title = teamIn ? "Reload class dictionaries" : fullNote;
     addClassToggleBtn.disabled = saving;
-    addClassToggleBtn.title = signedIn ? "Create a new class" : supabaseConnectMessage("Creating a class");
+    addClassToggleBtn.title = teamIn ? "Create a new class" : fullNote;
     editClassBtn.disabled = saving || demo;
-    editClassBtn.title = signedIn ? "Edit display name and file prefix" : supabaseConnectMessage("Editing class info");
+    editClassBtn.title = teamIn ? "Edit display name and file prefix" : fullNote;
     deleteClassBtn.disabled = saving || demo || !isDeletableClassSlug(activeSlug);
     root.querySelector("#hs-dict-ed-add")?.toggleAttribute("disabled", demo || saving);
     root.querySelector("#hs-dict-ed-hear")?.toggleAttribute("disabled", demo || saving);
@@ -937,8 +934,10 @@ export async function mountDictionaryEditor(root, {
     updateConnectNote();
     showClassError("");
     setStatus("Deleting class…");
+    const requestApi = api;
     try {
       await api.deleteCourse(activeSlug);
+      if (destroyed || requestApi !== api || needsTeamSignIn()) return;
       const deletedSlug = activeSlug;
       classProfiles = classProfiles.filter((c) => c.slug !== deletedSlug);
       delete entriesByClass[deletedSlug];
@@ -953,7 +952,9 @@ export async function mountDictionaryEditor(root, {
       if (isDemoDictionaryId(activeSlug)) {
         applyDemoWorkspace();
       } else {
-        await api.loadCourseDictionary(activeSlug);
+        const stillSignedIn = () => !destroyed && requestApi === api && !needsTeamSignIn();
+        await requestApi.loadCourseDictionary(activeSlug, { shouldApply: stillSignedIn });
+        if (!stillSignedIn()) return;
       }
       renderTable();
       syncAddonForm();
@@ -961,6 +962,7 @@ export async function mountDictionaryEditor(root, {
       notifyEditorSync({ classSlug: activeSlug, deleted: deletedSlug });
       if (!isExtension) mountSiteNav(root.querySelector(".hs-site-nav-mount"), { active: workspace ? "workspace" : "dictionary", base, showConnection: !workspace });
     } catch (err) {
+      if (destroyed || requestApi !== api || needsTeamSignIn()) return;
       showClassError(err.message ?? String(err));
       setStatus("");
     } finally {
@@ -977,9 +979,9 @@ export async function mountDictionaryEditor(root, {
       showClassError("Enter a display name for the new class.");
       return;
     }
-    const id = suggestClassId(idRaw) || idRaw;
+    const id = suggestClassId(idRaw);
     if (!id || id === COMBINED_COURSE_ID || isDemoDictionaryId(id)) {
-      showClassError("Class id must be letters and numbers (e.g. chem114).");
+      showClassError("Choose a class ID with letters or numbers, such as chem114. The IDs demo and all are reserved.");
       return;
     }
     if (classProfiles.some((c) => c.slug === id)) {
@@ -991,8 +993,10 @@ export async function mountDictionaryEditor(root, {
     updateConnectNote();
     showClassError("");
     setStatus("Creating class…");
+    const requestApi = api;
     try {
       const created = await api.createCourse({ id, label });
+      if (destroyed || requestApi !== api || needsTeamSignIn()) return;
       classProfiles.push({
         slug: created.id,
         label: created.label,
@@ -1003,12 +1007,13 @@ export async function mountDictionaryEditor(root, {
       entriesByClass[created.id] = [];
       activeSlug = created.id;
       if (workspace) rememberSavedSnapshot([]);
+      applyLocalDictionaryPreview(created.id, []);
       setStoredCourseId(activeSlug);
       renderClassSelect();
       classSelect.value = activeSlug;
       renderTable();
       showNewClassPanel(false);
-      openStarterPronunciationsModal({
+      closeStarter = openStarterPronunciationsModal({
         classLabel: created.label,
         sourceClasses: classProfiles
           .filter((c) => c.slug !== created.id)
@@ -1018,6 +1023,7 @@ export async function mountDictionaryEditor(root, {
             rows: entriesByClass[c.slug] ?? [],
           })),
         onAdd: async (rows) => {
+          if (destroyed || activeSlug !== created.id || needsTeamSignIn()) return;
           setActiveRows(rows);
           renderTable();
           updateExportMeta();
@@ -1035,6 +1041,7 @@ export async function mountDictionaryEditor(root, {
           await saveActiveClass({ skipConfirm: true, actionDescription: detail });
         },
         onSkip: async () => {
+          if (destroyed || activeSlug !== created.id || needsTeamSignIn()) return;
           setActiveRows([]);
           renderTable();
           applyLocalDictionaryPreview(created.id, []);
@@ -1049,6 +1056,7 @@ export async function mountDictionaryEditor(root, {
       });
       if (!isExtension) mountSiteNav(root.querySelector(".hs-site-nav-mount"), { active: workspace ? "workspace" : "dictionary", base, showConnection: !workspace });
     } catch (err) {
+      if (destroyed || requestApi !== api || needsTeamSignIn()) return;
       showClassError(err.message ?? String(err));
       setStatus("");
     } finally {
@@ -1355,9 +1363,13 @@ export async function mountDictionaryEditor(root, {
 
   async function refreshActiveClassFromRemote() {
     if (isDemoDictionaryId(activeSlug) || !api) return;
-    const records = await api.fetchEntryRecords(activeSlug);
+    const course = activeSlug, requestApi = api;
+    const stillActive = () => !destroyed && api === requestApi && activeSlug === course && !needsTeamSignIn();
+    const records = await requestApi.fetchEntryRecords(course);
+    if (!stillActive()) return;
     setActiveRows(records);
-    await api.loadCourseDictionary(activeSlug);
+    await requestApi.loadCourseDictionary(course, { shouldApply: stillActive });
+    if (!stillActive()) return;
     rememberSavedSnapshot();
     lastDictReloadAt = Date.now();
     renderTable();
@@ -1371,12 +1383,17 @@ export async function mountDictionaryEditor(root, {
       if (!raw) return;
       const { classSlug, at } = JSON.parse(raw);
       if (!at || at <= lastDictReloadAt) return;
+      const course = activeSlug, requestApi = api;
+      const stillActive = () => !destroyed && requestApi === api && activeSlug === course && !needsTeamSignIn();
       if (classSlug && !isDemoDictionaryId(classSlug)) {
-        entriesByClass[classSlug] = await api.fetchEntryRecords(classSlug);
+        const records = await requestApi.fetchEntryRecords(classSlug);
+        if (!stillActive()) return;
+        entriesByClass[classSlug] = records;
       }
       if (dictionarySyncMatchesClass(classSlug, activeSlug)) {
         setActiveRows(entriesByClass[activeSlug] ?? []);
-        await api.loadCourseDictionary(activeSlug);
+        await requestApi.loadCourseDictionary(course, { shouldApply: stillActive });
+        if (!stillActive()) return;
         if (workspace) rememberSavedSnapshot();
         renderTable();
       }
@@ -1394,7 +1411,7 @@ export async function mountDictionaryEditor(root, {
     try {
       const { classes, entriesByClass: byClass, legacyClassSlugs = [] } =
         await api.pullEntriesWorkspace();
-      if (destroyed || requestApi !== api) return;
+      if (destroyed || requestApi !== api || needsTeamSignIn()) return;
       classProfiles = classes;
       entriesByClass = byClass;
       legacyEntrySlugs = new Set(legacyClassSlugs);
@@ -1409,7 +1426,10 @@ export async function mountDictionaryEditor(root, {
       if (isDemoDictionaryId(activeSlug)) {
         applyDemoWorkspace();
       } else {
-        await api.loadCourseDictionary(activeSlug);
+        const course = activeSlug;
+        const stillActive = () => !destroyed && requestApi === api && activeSlug === course && !needsTeamSignIn();
+        await requestApi.loadCourseDictionary(course, { shouldApply: stillActive });
+        if (!stillActive()) return;
       }
       renderTable();
       syncAddonForm();
@@ -1425,6 +1445,7 @@ export async function mountDictionaryEditor(root, {
       notifyEditorSync({ classSlug: activeSlug, localOnly: true });
       if (!isExtension) mountSiteNav(root.querySelector(".hs-site-nav-mount"), { active: workspace ? "workspace" : "dictionary", base, showConnection: !workspace });
     } catch (err) {
+      if (destroyed || requestApi !== api || needsTeamSignIn()) return;
       showClassError(err.message ?? String(err));
       setStatus("");
     }
@@ -1454,12 +1475,13 @@ export async function mountDictionaryEditor(root, {
     try {
       applyLocalDictionaryPreview(activeSlug, rows);
       const before = await saveApi.fetchEntryRecords(saveCourse);
+      if (needsTeamSignIn() || saveApi !== api) return false;
       if (expectedBefore && !sameDictionaryRows(before, expectedBefore) && !sameDictionaryRows(before, rows)) {
         throw new Error(workspace ? "The shared dictionary changed since this draft. Your changes are kept. Review the latest class checks before saving." : "The shared dictionary changed after analysis. Refresh class checks in the AI review before saving.");
       }
       const { count } = await saveApi.saveEntryRecords(saveCourse, rows, before);
       const historySaved = rememberDictionaryChange(draftStorage(), saveScope, saveCourse, before, rows, actionDescription || "dictionary change");
-      if (destroyed || saveCourse !== activeSlug || saveScope !== (config?.url || "local")) {
+      if (destroyed || saveApi !== api || saveCourse !== activeSlug || saveScope !== (config?.url || "local")) {
         try {
           const key = `hearsay-editor-draft:${saveScope}:${saveCourse}`, local = JSON.parse(draftStorage()?.getItem(key) || "{}");
           // A reopened workspace may have a newer table draft. Clear only the
@@ -1473,8 +1495,10 @@ export async function mountDictionaryEditor(root, {
       legacyEntrySlugs.delete(activeSlug);
       // The remote write succeeded; a failed preview reload must not report it as unsaved.
       let reloadWarning = "";
-      try { await api.loadCourseDictionary(activeSlug); }
+      const stillActive = () => !destroyed && saveApi === api && saveCourse === activeSlug && !needsTeamSignIn();
+      try { await saveApi.loadCourseDictionary(saveCourse, { shouldApply: stillActive }); }
       catch { reloadWarning = " · Saved, but preview reload failed; Pull to refresh"; }
+      if (!stillActive()) return true;
       lastDictReloadAt = Date.now();
       persistEditorDraft();
       setStatus(workspace ? `Changes saved to ${getActiveProfile()?.label || activeSlug}.${reloadWarning}` : `Saved ${count} row(s) · ${activeSlug}${historySaved ? " · Undo available" : " · Undo unavailable in browser storage"}${reloadWarning}`);
@@ -1483,6 +1507,7 @@ export async function mountDictionaryEditor(root, {
       onDictionarySaved?.({ classSlug: activeSlug, count });
       return true;
     } catch (err) {
+      if (destroyed || saveApi !== api || saveCourse !== activeSlug || needsTeamSignIn()) return false;
       try {
         if (Array.isArray(rows)) {
           setActiveRows(rows);
@@ -1515,9 +1540,9 @@ export async function mountDictionaryEditor(root, {
         setStoredSupabaseConfig(saved);
         config = { ...config, ...saved };
         api = createDictionaryApi(config);
-        if (workspace) { entriesByClass = {}; classProfiles = []; savedRowsSnapshot = "[]"; }
+        if (workspace) { entriesByClass = Object.create(null); classProfiles = []; savedRowsSnapshot = "[]"; }
         updateConnectNote();
-        await pullWorkspace({ allowStaged: workspace });
+        if (!needsTeamSignIn()) await pullWorkspace({ allowStaged: workspace });
       },
       onClear: async () => {
         if (workspace) persistEditorDraft();
@@ -1525,7 +1550,7 @@ export async function mountDictionaryEditor(root, {
         config = await loadSupabaseConfigFromBrowser();
         api = config?.url && config?.anonKey ? createDictionaryApi(config) : null;
         classProfiles = [];
-        entriesByClass = {};
+        entriesByClass = Object.create(null);
         activeSlug = DEMO_DICTIONARY_ID;
         setStoredCourseId(activeSlug);
         applyDemoWorkspace();
@@ -1541,11 +1566,43 @@ export async function mountDictionaryEditor(root, {
 
   root.querySelector("#hs-dict-ed-cloud").addEventListener("click", openSettings);
   root.querySelector("#hs-dict-ed-team").addEventListener("click", async () => {
-    if (isTeamSignedIn(TEAM_SUPABASE.url)) { signOutTeam(); setStatus("Signed out. You can still listen and review; Save will ask for the team password."); }
-    else if (await openTeamSignIn({ config: TEAM_SUPABASE })) setStatus("Signed in. You can now save to class dictionaries.");
-    updateConnectNote();
+    if (needsTeamSignIn()) await openTeamSignIn({ config: TEAM_SUPABASE });
+    else signOutTeam();
   });
-  const unsubscribeTeam = onTeamSessionChanged(() => { if (!destroyed) updateConnectNote(); });
+  let signedIn = !needsTeamSignIn();
+  const unsubscribeTeam = onTeamSessionChanged(() => {
+    const signedInNow = !needsTeamSignIn();
+    if (destroyed || signedInNow === signedIn) return;
+    signedIn = signedInNow;
+    if (signedIn) {
+      showClassError("");
+      const course = getStoredCourseId();
+      if (course !== COMBINED_COURSE_ID) activeSlug = course;
+      updateConnectNote();
+      if (api) void pullWorkspace({ allowStaged: true });
+      return;
+    }
+    persistEditorDraft();
+    closeStarter?.();
+    api = config?.url && config?.anonKey ? createDictionaryApi(config) : null;
+    showNewClassPanel(false);
+    showEditClassPanel(false);
+    classProfiles = [];
+    entriesByClass = Object.create(null);
+    legacyEntrySlugs.clear();
+    activeSlug = DEMO_DICTIONARY_ID;
+    filter = "";
+    root.querySelector("#hs-dict-ed-search").value = "";
+    clearNewEntryForm();
+    showClassError("");
+    applyDemoWorkspace();
+    renderClassSelect();
+    renderTable();
+    syncAddonForm();
+    updateJawsExportPreview();
+    updateConnectNote();
+    setStatus("Signed out. The demo dictionary is available.");
+  });
   pullBtn.addEventListener("click", workspace ? refreshWorkspaceChecks : pullWorkspace);
   saveBtn.addEventListener("click", () => {
     void (workspace ? saveWorkspaceChanges() : saveActiveClass());
@@ -1918,7 +1975,7 @@ export async function mountDictionaryEditor(root, {
     renderTable();
   }
 
-  if (api) {
+  if (api && !needsTeamSignIn()) {
     await pullWorkspace();
   } else if (!isDemoDictionaryId(activeSlug)) {
     activeSlug = DEMO_DICTIONARY_ID;
@@ -1938,6 +1995,7 @@ export async function mountDictionaryEditor(root, {
     getRows: getActiveRows,
     getSavedRows: () => workspace ? JSON.parse(savedRowsSnapshot) : getActiveRows(),
     unified: workspace, sample, onReviewChanged: refreshWorkspaceSummary,
+    entryAccessError: () => needsTeamSignIn() ? "Sign in to add a dictionary entry." : "",
     useHostedExtension: usesTeamProject,
     helperContainer: workspace ? root.querySelector("#hs-workspace-settings") : null,
     getLegacyScope: () => config?.url || "local", getCourseId: () => activeSlug,
@@ -2010,9 +2068,10 @@ export async function mountDictionaryEditor(root, {
     if (workspace && hasStagedChanges()) { setStatus("The saved dictionary changed elsewhere. Your staged work is kept; saving will check for conflicts."); return; }
     persistEditorDraft();
     if (!dictionarySyncMatchesClass(classSlug, activeSlug) && classSlug) {
-      void api.fetchEntryRecords(classSlug).then((records) => {
-        entriesByClass[classSlug] = records;
-      });
+      const requestApi = api;
+      void requestApi.fetchEntryRecords(classSlug).then(records => {
+        if (!destroyed && requestApi === api && !needsTeamSignIn()) entriesByClass[classSlug] = records;
+      }).catch(() => {});
       return;
     }
     void pullWorkspace({ quiet: true });
@@ -2049,6 +2108,7 @@ export async function mountDictionaryEditor(root, {
       window.removeEventListener("scroll", persistOnPageHide);
       scrollEl?.removeEventListener("scroll", persistOnPageHide);
       destroyed = true;
+      closeStarter?.();
       aiAssistant?.destroy();
       workspaceUi?.destroy();
       unsubDictionarySync();

@@ -81,7 +81,7 @@ test("extension shows helper setup instead of silently hiding AI while normal ed
 });
 
 test("the team-project side panel enables hosted AI after Team sign-in", async () => {
-  const env = setupDom({ connected: true });
+  const env = setupDom({ connected: true, signedIn: false });
   env.storage.setItem("hearsay-supabase-config", JSON.stringify(TEAM_SUPABASE));
   globalThis.location.protocol = "chrome-extension:";
   const backend = globalThis.fetch, requests = [];

@@ -2,7 +2,8 @@
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, relative } from "node:path";
-import { isReleasePath } from "./release-scope.mjs";
+import { FAVICON_FILES, isReleasePath } from "./release-scope.mjs";
+import { EXTENSION_ZIP } from "./extension-release.mjs";
 
 const ROOT = process.cwd();
 const OUT = join(ROOT, "_site");
@@ -14,7 +15,11 @@ for (const script of ["build-vendor.mjs", "pack-extension.mjs", "build-user-guid
   execFileSync(process.execPath, [join(ROOT, "tools", script)], { stdio: "inherit", cwd: ROOT });
 }
 
-for (const item of ["index.html", "playground", "mathsay", "dictionary", "lab", "workspace", "src", "download", "docs"]) {
+const publicPaths = [
+  "index.html", ...FAVICON_FILES, "playground", "mathsay", "dictionary", "lab", "workspace", "src",
+  EXTENSION_ZIP, "docs/HearSay-Author-User-Guide.pdf", "docs/chatgpt-dictionary-project",
+];
+for (const item of publicPaths) {
   if (!isReleasePath(item)) continue;
   cpSync(join(ROOT, item), join(OUT, item), {
     recursive: true,
@@ -22,7 +27,7 @@ for (const item of ["index.html", "playground", "mathsay", "dictionary", "lab", 
   });
 }
 
-const extensionZip = join(OUT, "download", "hearsay-chrome-extension.zip");
+const extensionZip = join(OUT, EXTENSION_ZIP);
 if (!existsSync(extensionZip)) {
   console.error("Missing extension zip after build:", extensionZip);
   process.exit(1);

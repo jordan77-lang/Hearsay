@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   mergeRulesForCombined,
+  createDictionaryApi,
   guessRuleType,
   COMBINED_COURSE_ID,
   DEMO_DICTIONARY_ID,
@@ -33,6 +34,24 @@ test("demo dictionary id is offline-only", () => {
   assert.equal(isDemoDictionaryId("chem113"), false);
   assert.equal(includesBundledBaseByDefault("chem113"), false);
   assert.equal(includesBundledBaseByDefault("demo"), true);
+});
+
+test("class creation preserves permission errors instead of falling back to the old table", async () => {
+  const requests = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, { method }) => {
+    requests.push(new URL(url).pathname);
+    return method === "POST"
+      ? Response.json({ code: "42501", message: "permission denied" }, { status: 403 })
+      : Response.json([]);
+  };
+  try {
+    const api = createDictionaryApi({ url: "https://test.supabase.co", anonKey: "fixture" });
+    await assert.rejects(api.createCourse({ id: "chem114", label: "CHEM 114" }), /403.*permission denied/);
+    assert.deepEqual(requests, ["/rest/v1/classes", "/rest/v1/classes"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("isDeletableClassSlug blocks demo and combined", () => {

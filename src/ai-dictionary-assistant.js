@@ -24,7 +24,7 @@ const textLimitLabel = AI_TEXT_LIMIT.toLocaleString("en-US");
 const samplePassage = "Add 5 mL of H₂O to the sample. Measure 2 kJ/mol at 25 °C. The solution contains 5.00 × 10⁻³ M NaCl.";
 const blank = () => ({ source: "", analyzedSource: "", suggestions: [], base: [], cursor: 0, view: "focus", filter: "all", diagnostics: "", suggestAlternatives: false, sentence: 0, mode: "focus", manualWritten: "", sourceDetails: "", document: null });
 
-export function mountAiDictionaryAssistant(container, { context = "web", getCourse, getCourseLabel = getCourse, getRows, getSavedRows = getRows, onSave, onRefresh, onOpenLab, onUseLabPassage, canSave = () => true, unified = false, sample = false, helperContainer = null, onReviewChanged = () => {}, getLegacyScope = () => "local", getCourseId = getCourse, useHostedExtension = () => false }) {
+export function mountAiDictionaryAssistant(container, { context = "web", getCourse, getCourseLabel = getCourse, getRows, getSavedRows = getRows, onSave, onRefresh, onOpenLab, onUseLabPassage, canSave = () => true, unified = false, sample = false, helperContainer = null, onReviewChanged = () => {}, getLegacyScope = () => "local", getCourseId = getCourse, useHostedExtension = () => false, entryAccessError = () => "" }) {
   if (!container) return { destroy() {}, scopeChanged() {} };
   let destroyed = false, analyzing = false, saving = false, controller, generation = 0;
   let scope = getCourse(), state = blank();
@@ -91,7 +91,7 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     <details id="hs-ai-source-panel" open><summary id="hs-ai-source-summary">${unified ? "Import or paste text" : "1. Course content"}</summary>
       <div id="hs-ai-document-import"></div>
       <label for="hs-ai-source">${unified ? "Or paste text from Google Docs, Canvas or a web page" : `Paste text or review imported content (up to ${textLimitLabel} characters)`}</label>
-      <textarea id="hs-ai-source" class="ss-input" rows="6" maxlength="${AI_TEXT_LIMIT}" aria-describedby="hs-ai-disclosure"></textarea>
+      <textarea id="hs-ai-source" class="ss-input" rows="6" maxlength="${AI_TEXT_LIMIT}"${extension ? "" : ' aria-describedby="hs-ai-disclosure"'}></textarea>
       <div class="hs-ai-actions">
         <button type="button" id="hs-ai-analyze" class="ss-btn primary">${unified ? "Get AI suggestions" : "Analyze text with ASU"}</button>
         <button type="button" id="hs-ai-cancel" class="ss-btn" disabled>Cancel analysis</button>
@@ -99,7 +99,7 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
         <button type="button" id="hs-ai-use-lab" class="ss-btn">Use passage from Lab</button>
       </div>
       ${unified ? '<div class="hs-ai-access"><p id="hs-ai-availability" class="ss-sub" role="status"></p><button type="button" id="hs-ai-sign-in" class="ss-btn" hidden>Team sign-in</button></div>' : ""}
-      <p id="hs-ai-disclosure" class="ss-sub">Sends this text to ASU CreateAI${hosted ? " through Supabase" : ""}. Nothing changes in your dictionary until you approve and save.</p>
+      ${extension ? "" : `<p id="hs-ai-disclosure" class="ss-sub">Sends this text to ASU CreateAI${hosted ? " through Supabase" : ""}. Nothing changes in your dictionary until you approve and save.</p>`}
       <details class="hs-ai-options"><summary>${unified ? "What is sent to the AI" : "AI options and privacy"}</summary>
         <label ${unified ? "hidden" : ""}><input type="checkbox" id="hs-ai-alternatives" /> Suggest alternatives for terms already saved in this class</label>
         <p class="ss-sub">The request includes the text being analyzed and matching saved class readings${hosted ? "." : ", and may include a few short course examples that help the AI spot terms."} ${unified ? "Terms already in your class dictionary are not suggested again." : "Saved readings are kept unless you tick the option above."} Images are never sent. Oversized text is reported, never silently shortened. Your review draft is kept in this browser for this class.</p>
@@ -143,6 +143,7 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     <details id="hs-ai-details-panel"><summary>Analysis details</summary><p id="hs-ai-details"></p></details>`;
   if (unified && helperContainer) helperContainer.append(container.querySelector("#hs-ai-helper-setup"));
   const $ = selector => container.querySelector(selector) || helperContainer?.querySelector(selector);
+  const disclosure = $("#hs-ai-disclosure");
   if (unified) {
     $("#hs-ai-heading").classList.add("hs-visually-hidden"); $("#hs-ai-course").hidden = true;
     // One column: a single Course content card, suggestions below it.
@@ -158,7 +159,6 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     const notes = document.createElement("div"); notes.className = "hs-content-notes";
     const options = $(".hs-ai-options");
     options.hidden = true; // Not needed in the workspace; terms already saved are never re-suggested.
-    $("#hs-ai-disclosure").hidden = false;
     notes.append(options);
     const reviewColumn = document.createElement("div"); reviewColumn.className = "hs-content-review-column";
     const empty = document.createElement("p"); empty.id = "hs-content-empty"; empty.className = "ss-sub"; empty.textContent = "Suggestions appear here. Choose Get AI suggestions, or highlight a word in the text and add it.";
@@ -176,7 +176,6 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     $("#hs-ai-source").placeholder = "Paste here…";
     card.querySelector("h3").classList.add("hs-visually-hidden");
     const top = document.createElement("div"); top.className = "hs-content-top";
-    const sampleButton = document.createElement("button"); sampleButton.type = "button"; sampleButton.id = "hs-ai-sample"; sampleButton.className = "ss-btn"; sampleButton.textContent = "Load sample passage";
     const documentScope = document.createElement("details"); documentScope.id = "hs-document-sections"; documentScope.hidden = true;
     documentScope.innerHTML = `<summary>Analyze part of the document</summary>
       <div class="hs-document-scope"><label id="hs-document-from-label" for="hs-document-from">Section</label>
@@ -185,13 +184,19 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
         <select class="ss-input" id="hs-document-through"></select>
         <button type="button" class="ss-btn" id="hs-document-analyze-section">Analyze selected section</button>
       </div><p class="ss-sub" id="hs-document-coverage" role="status"></p>`;
-    top.append(card.querySelector("h3"), capture, $("#hs-ai-document-import"), sampleButton);
-    card.append(top, pasteLabel, $("#hs-ai-source"), actionRow, $(".hs-ai-access"), $("#hs-ai-disclosure"), documentScope, $("#hs-ai-status"), $("#hs-content-tools"), cells, reviewColumn, notes, actions);
+    top.append(card.querySelector("h3"), capture, $("#hs-ai-document-import"));
+    if (context !== "extension") {
+      top.insertAdjacentHTML("beforeend", '<button type="button" id="hs-ai-sample" class="ss-btn">Load sample passage</button>');
+    }
+    card.append(top, pasteLabel, $("#hs-ai-source"), actionRow, $(".hs-ai-access"));
+    if (disclosure) card.append(disclosure);
+    card.append(documentScope, $("#hs-ai-status"), $("#hs-content-tools"), cells, reviewColumn, notes, actions);
     panel.remove();
     reviewColumn.append(empty, $("#hs-ai-review"), $("#hs-ai-save-panel"), $("#hs-ai-details").closest("details"));
     grid.append(card); container.append(grid); // Suggestions sit inside the card, under the pronunciation cells.
   }
   const status = message => { if (!destroyed && $("#hs-ai-status").textContent !== message) $("#hs-ai-status").textContent = message; };
+  const sampleButton = $("#hs-ai-sample");
   if (unified) { container.hidden = false; $("#hs-ai-use-lab").hidden = true; $("#hs-ai-lab").hidden = true; }
   const exponentPaste = bindExponentPaste($("#hs-ai-source"), { onStatus: status, automatic: unified, includeSubscripts: unified });
   const documentImport = mountDocumentImport($("#hs-ai-document-import"), {
@@ -363,10 +368,12 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
         : "AI suggestions are unavailable (see Settings → AI connection). You can still add terms yourself.";
       $("#hs-ai-sign-in").hidden = !needsHostedSignIn;
       $("#hs-ai-local-setup").hidden = hosted;
-      $("#hs-ai-disclosure").textContent = hosted
-        ? "AI analysis sends the selected text or passage to ASU CreateAI through Supabase."
-        : "AI analysis sends the selected text or passage to ASU CreateAI through the local helper.";
-      $("#hs-ai-sample").hidden = getCourseId() !== "demo";
+      if (disclosure) {
+        disclosure.textContent = hosted
+          ? "AI analysis sends the selected text or passage to ASU CreateAI through Supabase."
+          : "AI analysis sends the selected text or passage to ASU CreateAI through the local helper.";
+      }
+      if (sampleButton) sampleButton.hidden = getCourseId() !== "demo";
       renderDocumentSections();
     }
     $("#hs-ai-cancel").hidden = !analyzing;
@@ -537,6 +544,7 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     if (!canEditAiPronunciation(item)) return;
     if (!wordingValid(item)) return;
     if (action === "approve") {
+      if (!canAddTerm()) return;
       if (sourceChanged()) return status("Passage changed. Restore the analyzed passage or analyze the new text before approving.");
       if (requiresExactTextApproval(item) && !item.exactTextConfirmed) return status("Choose Add a class dictionary entry for this exact expression before approving.");
       if (proposalKind(candidate(item), getRows()) === "covered") return;
@@ -729,8 +737,15 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     persist(); controller?.abort(); generation++; analyzing = false; saving = false;
     cancelSpeech(); documentImport.clear(); scope = next; restore(); migrateLegacySource(); render(); contentTools?.refreshRecovery(); status("Opened this class's local review draft.");
   }
+  function canAddTerm() {
+    const error = entryAccessError();
+    if (error) status(error);
+    return !error;
+  }
+
   function addManualTerm(term, spoken = "", note = "", ignoreCase) {
     if (saving || analyzing) return false;
+    if (!canAddTerm()) return false;
     term = String(term).trim();
     if (!term || term.length > 160) { status("Enter a word or phrase of up to 160 characters."); return false; }
     const existing = state.suggestions.findIndex(item => item.term === term);
@@ -758,15 +773,17 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     }
   }
   restore(); migrateLegacySource();
-  if (sample && getCourseId() === "demo" && !state.source) {
+  if (sample && context !== "extension" && getCourseId() === "demo" && !state.source) {
     state.source = samplePassage; state.sourceDetails = "Sample chemistry passage"; persist();
   }
-  if (unified) {
-    on($("#hs-ai-sample"), "click", () => {
+  if (sampleButton) {
+    on(sampleButton, "click", () => {
       if (state.source && state.source !== samplePassage && !window.confirm("Replace the demo passage with the sample?")) return;
       if (state.source !== samplePassage) state = { ...blank(), source: samplePassage, sourceDetails: "Sample chemistry passage" };
       render(); persist(); $("#hs-ai-source").focus();
     });
+  }
+  if (unified) {
     on($("#hs-ai-sign-in"), "click", async () => {
       const ok = await openTeamSignIn({ config: TEAM_SUPABASE, reason: "Enter the team password to get AI suggestions for your content." });
       if (!destroyed) (ok ? $("#hs-ai-source") : $("#hs-ai-sign-in")).focus();
@@ -778,7 +795,7 @@ export function mountAiDictionaryAssistant(container, { context = "web", getCour
     onSelectionChange: text => { $("#hs-ai-analyze").textContent = text.trim() ? "Get AI suggestions for highlighted text" : "Get AI suggestions"; },
     extension, sourceInput: $("#hs-ai-source"), getState: () => state, changed() { persist(); onReviewChanged(); }, addTerm: addManualTerm,
     getPreview: () => { const item = state.suggestions[state.cursor]; return item?.spoken && canEditAiPronunciation(item) && !spokenWordingIssue(item.spoken) ? { pattern: item.term, substitution: item.spoken, ignore_case: item.ignoreCase } : null; },
-    status, isBusy: () => saving || analyzing, getLegacyScope, getCourseId,
+    status, isBusy: () => saving || analyzing, getLegacyScope, getCourseId, canAddTerm,
   });
   render(); contentTools?.refreshRecovery();
   async function checkHelper() {

@@ -9,11 +9,24 @@ import {
   STARTER_PRONUNCIATION_ROWS,
   starterCatalogIndex,
 } from "../src/starter-pronunciation-catalog.js";
+import { findRuleConflicts } from "../src/core/rule-conflicts.js";
 
 test("starter catalog has unique row ids", () => {
   const all = getAllStarterRows();
   assert.ok(all.length > 80);
   assert.equal(all.length, starterCatalogIndex.allIds.length);
+});
+
+test("the full starter catalog has unique patterns and compatible case and replacement rules", () => {
+  const rows = getAllStarterRows();
+  assert.equal(new Set(rows.map(row => row.text)).size, rows.length);
+  for (const row of rows) {
+    const conflicts = findRuleConflicts(row, rows.filter(other => other !== row));
+    // Exact-case pM is picomolar. The advisory compares English words case-insensitively.
+    const blocking = conflicts.filter(conflict => conflict.severity === "high" &&
+      !(row.text === "pM" && row.ignore_case === "No" && conflict.kind === "english-word"));
+    assert.deepEqual(blocking, [], row.text);
+  }
 });
 
 test("metric preset excludes hours (h)", () => {

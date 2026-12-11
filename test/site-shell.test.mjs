@@ -14,8 +14,8 @@ test("extension manifest declares icons at every size Chrome uses", () => {
   // Without these Chrome shows a generic puzzle piece, and "pin HearSay from
   // the puzzle icon" becomes guesswork among identical placeholders.
   for (const size of ["16", "32", "48", "128"]) {
-    assert.ok(manifest.icons?.[size], `icons.${size} missing`);
-    assert.ok(manifest.action?.default_icon?.[size], `action.default_icon.${size} missing`);
+    assert.equal(manifest.icons?.[size], `icon${size}.png`);
+    assert.equal(manifest.action?.default_icon?.[size], manifest.icons[size]);
   }
 });
 

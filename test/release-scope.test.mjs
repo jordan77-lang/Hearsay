@@ -17,8 +17,15 @@ test("paused MathSay stays in source while release entry points are excluded", (
 });
 
 test("active HearSay tools and shared equation helpers remain in releases", () => {
-  for (const file of ["index.html", "lab/index.html", "dictionary/index.html", "src/screen-reader-lab.js", "src/dictionary-editor.js", "src/fraction-builder.js", "src/core/latex.js", "src/sidepanel.js"]) {
+  for (const file of ["index.html", "lab/index.html", "dictionary/index.html", "src/dictionary-editor.js", "src/fraction-builder.js", "src/core/latex.js", "src/sidepanel.js"]) {
     assert.equal(isReleasePath(file), true, file);
+  }
+});
+
+test("legacy authoring implementations stay available in the repo for local tests", () => {
+  for (const file of ["src/ui.js", "src/screen-reader-lab.js", "src/review-workspace.js", "src/supabase/dictionary-ui.js", "src/supabase/dictionary-viewer.js"]) {
+    assert.ok(existsSync(new URL("../" + file, import.meta.url)), file);
+    assert.equal(isReleasePath(file), false, file);
   }
 });
 

@@ -2,8 +2,8 @@ HearSay Chrome extension — install (Windows / Mac)
 
 1. Extract hearsay-chrome-extension.zip to a folder you will keep (manifest.json must be at the top level).
 2. chrome://extensions → Developer mode ON → Load unpacked → select that extracted folder (not the .zip).
-3. Pin HearSay, open your course tab, then click the toolbar icon to grant tab access.
-4. In Review content, choose Pull selection or Pull page text. For Google Docs, paste the selection or import a Word export.
+3. Pin HearSay and click the toolbar icon to open the side panel. Set Site access to On all sites in Chrome’s extension details for capture across tabs.
+4. Highlight text on the page and choose Pull selection in Review content. If Google Docs doesn’t expose the highlight, copy and paste it into Review content.
 5. Use Team sign-in for hosted AI. In Class dictionary, maintain entries and use Export dictionary to download the JAWS backup.
 6. To update an unpacked installation, extract the new files into the same folder and select Reload on chrome://extensions. Keeping the installation folder preserves the extension identity and its drafts.
 

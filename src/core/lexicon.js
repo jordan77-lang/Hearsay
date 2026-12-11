@@ -104,7 +104,6 @@ export const UNITS = {
   bar: { spoken: "bar", risk: "low" },
   // length (chem-relevant)
   nm: { spoken: "nanometers", risk: "high" },
-  pm: { spoken: "picometers", risk: "high" },
   "Å": { spoken: "angstroms", risk: "high" },
   // misc
   Hz: { spoken: "hertz", risk: "medium" },

@@ -27,6 +27,12 @@ function row(id, text, substitution, note = "", ignore_case = undefined, rule_ty
   return entry;
 }
 
+// A number and a space distinguish units such as "5 min" from prose or labels.
+// NVDA uses Python regex, so the lookbehind must have a fixed width.
+function quantity(id, unit, spoken, note) {
+  return row(id, String.raw`(?<=\d[ \u00a0])${unit}\b`, spoken, note, "No", 1);
+}
+
 /** @type {StarterRow[]} */
 const PUNCTUATION_ROWS = [
   row("punct-open-paren", "(", "open parenthesis", "parenthesis", "No"),
@@ -39,11 +45,7 @@ const PUNCTUATION_ROWS = [
   // speaks it per the student's own punctuation-verbosity setting, and a
   // match-anywhere dictionary rule would override that choice in every app.
   row("punct-plus", "+", "plus", "operator", "No"),
-  // ASCII "-" is left out on purpose: in course prose it is overwhelmingly a
-  // word joiner (well-known, pre-lab), and a match-anywhere rule turns those
-  // into "wellminusknown". Real negatives use the unicode minus below; the
-  // digit-flanked regex covers "5 - 3" without touching hyphenated words.
-  row("punct-minus-digits", String.raw`(?<=\d\s?)-(?=\s?\d)`, "minus", "operator", "No", 1),
+  // ASCII hyphens can mark ranges as well as subtraction.
   row("punct-unicode-minus", "−", "minus", "operator", "No"),
   row("punct-times", "×", "times", "operator", "No"),
   row("punct-times-cross", "✕", "times", "operator", "No"),
@@ -67,18 +69,17 @@ const METRIC_ROWS = [
   row("metric-um", "μm", "micrometers", "length"),
   row("metric-um-alt", "µm", "micrometers", "length"),
   row("metric-nm", "nm", "nanometers", "length"),
-  row("metric-pm", "pm", "picometers", "length"),
   row("metric-angstrom", "Å", "angstroms", "length"),
   row("metric-m2", "m²", "square meters", "area"),
   row("metric-cm2", "cm²", "square centimeters", "area"),
   row("metric-mm2", "mm²", "square millimeters", "area"),
-  row("metric-L", "L", "liters", "volume", "No", 2),
+  quantity("metric-L", "L", "liters", "volume"),
   row("metric-mL", "mL", "milliliters", "volume"),
   row("metric-uL", "μL", "microliters", "volume"),
   row("metric-uL-alt", "µL", "microliters", "volume"),
   row("metric-dL", "dL", "deciliters", "volume"),
   row("metric-cL", "cL", "centiliters", "volume"),
-  row("metric-g", "g", "grams", "mass", "No", 2),
+  quantity("metric-g", "g", "grams", "mass"),
   row("metric-mg", "mg", "milligrams", "mass"),
   row("metric-kg", "kg", "kilograms", "mass"),
   row("metric-ug", "μg", "micrograms", "mass"),
@@ -89,7 +90,7 @@ const METRIC_ROWS = [
   row("metric-mmol", "mmol", "millimoles", "amount"),
   row("metric-umol", "μmol", "micromoles", "amount"),
   row("metric-nmol", "nmol", "nanomoles", "amount"),
-  row("metric-molar", String.raw`(?<=\d\s?)M\b`, "molar", "concentration", "No", 1),
+  quantity("metric-molar", "M", "molar", "concentration"),
   row("metric-mM", "mM", "millimolar", "concentration"),
   row("metric-uM", "μM", "micromolar", "concentration"),
   row("metric-nM", "nM", "nanomolar", "concentration"),
@@ -97,7 +98,7 @@ const METRIC_ROWS = [
   row("metric-kJ", "kJ", "killuh jools", "energy"),
   row("metric-MJ", "MJ", "megajoules", "energy"),
   row("metric-mJ", "mJ", "millijoules", "energy"),
-  row("metric-cal", String.raw`(?<=\d\s?)cal\b`, "calories", "energy", "No", 1),
+  quantity("metric-cal", "cal", "calories", "energy"),
   row("metric-kcal", "kcal", "kilocalories", "energy"),
   row("metric-kW", "kW", "kilowatts", "power"),
   row("metric-MW", "MW", "megawatts", "power"),
@@ -106,16 +107,15 @@ const METRIC_ROWS = [
   row("metric-kPa", "kPa", "kilopascals", "pressure"),
   row("metric-MPa", "MPa", "megapascals", "pressure"),
   row("metric-hPa", "hPa", "hectopascals", "pressure"),
-  row("metric-bar", String.raw`(?<=\d\s?)bar\b`, "bar", "pressure", "No", 1),
   row("metric-atm", "atm", "atmospheres", "pressure"),
   row("metric-mmHg", "mmHg", "millimeters of mercury", "pressure"),
   row("metric-C", "°C", "degrees Celsius", "temperature"),
-  row("metric-K", String.raw`(?<=\d\s?)K\b`, "kelvin", "temperature", "No", 1),
+  quantity("metric-K", "K", "kelvin", "temperature"),
   row("metric-Hz", "Hz", "hertz", "frequency"),
   row("metric-kHz", "kHz", "kilohertz", "frequency"),
   row("metric-MHz", "MHz", "megahertz", "frequency"),
   row("metric-GHz", "GHz", "gigahertz", "frequency"),
-  row("metric-min", String.raw`(?<=\d\s?)min\b`, "minutes", "time", "No", 1),
+  quantity("metric-min", "min", "minutes", "time"),
   row("metric-mV", "mV", "millivolts", "electric"),
   row("metric-kV", "kV", "kilovolts", "electric"),
   row("metric-mA", "mA", "milliamps", "electric"),
@@ -128,21 +128,20 @@ const METRIC_ROWS = [
 
 /** @type {StarterRow[]} */
 const IMPERIAL_ROWS = [
-  row("imp-ft", "ft", "feet", "length"),
-  row("imp-ft-dot", "ft.", "feet", "length"),
-  row("imp-yd", "yd", "yards", "length"),
-  row("imp-mi", "mi", "miles", "length"),
-  row("imp-oz", "oz", "ounces", "mass"),
-  row("imp-lb", "lb", "pounds", "mass"),
-  row("imp-lbs", "lbs", "pounds", "mass"),
-  row("imp-ton", String.raw`(?<=\d\s?)ton\b`, "tons", "mass", "No", 1),
+  quantity("imp-ft", "ft", "feet", "length"),
+  quantity("imp-yd", "yd", "yards", "length"),
+  quantity("imp-mi", "mi", "miles", "length"),
+  quantity("imp-oz", "oz", "ounces", "mass"),
+  quantity("imp-lb", "lb", "pounds", "mass"),
+  quantity("imp-lbs", "lbs", "pounds", "mass"),
+  quantity("imp-ton", "ton", "tons", "mass"),
   row("imp-fl-oz", "fl oz", "fluid ounces", "volume"),
   row("imp-tsp", "tsp", "teaspoons", "volume"),
   row("imp-tbsp", "tbsp", "tablespoons", "volume"),
-  row("imp-cup", String.raw`(?<=\d\s?)cup\b`, "cups", "volume", "No", 1),
-  row("imp-pt", String.raw`(?<=\d\s?)pt\b`, "pints", "volume", "No", 1),
+  quantity("imp-cup", "cup", "cups", "volume"),
+  quantity("imp-pt", "pt", "pints", "volume"),
   row("imp-qt", "qt", "quarts", "volume"),
-  row("imp-gal", "gal", "gallons", "volume"),
+  quantity("imp-gal", "gal", "gallons", "volume"),
   row("imp-F", "°F", "degrees Fahrenheit", "temperature"),
   row("imp-psi", "psi", "pounds per square inch", "pressure"),
   row("imp-psig", "psig", "pounds per square inch gauge", "pressure"),
@@ -155,7 +154,7 @@ const SCIENCE_CHEM_ROWS = [
   row("chem-delta", "Δ", "delta", "symbol"),
   row("chem-deltaT", "ΔT", "delta T", "variable"),
   row("chem-deltaH", "ΔH", "delta H", "enthalpy"),
-  row("chem-arrow", "→", "yields", "reaction"),
+  row("chem-arrow", "→", "right arrow", "reaction"),
   row("chem-equil", "⇌", "is in equilibrium with", "reaction"),
   row("chem-dot", "·", "dot", "hydrate"),
   row("chem-aq", "(aq)", "aqueous", "state"),
@@ -178,18 +177,19 @@ const SCIENCE_CHEM_ROWS = [
   // a replacement is re-matched by the liters/grams rules, so "HCl" would end
   // up as "H C liters". Names avoid the cascade entirely.
   row("chem-nacl", "NaCl", "sodium chloride", "formula"),
-  row("chem-hcl", "HCl", "hydrochloric acid", "formula"),
+  row("chem-hcl", "HCl", "hydrogen chloride", "formula"),
   row("chem-naoh", "NaOH", "sodium hydroxide", "formula"),
   row("chem-h2so4", "H2SO4", "sulfuric acid", "formula"),
   row("chem-hno3", "HNO3", "nitric acid", "formula"),
   row("chem-koh", "KOH", "potassium hydroxide", "formula"),
   row("chem-caco3", "CaCO3", "calcium carbonate", "formula"),
   row("chem-ch4", "CH4", "methane", "formula"),
-  row("chem-c6h12o6", "C6H12O6", "glucose", "formula"),
+  row("chem-c6h12o6", "C6H12O6", "C six H twelve O six", "formula"),
+  row("chem-c6h12o6-subscript", "C₆H₁₂O₆", "C six H twelve O six", "formula"),
   row("chem-co2", "CO2", "carbon dioxide", "formula"),
   row("chem-nh3", "NH3", "ammonia", "formula"),
-  row("chem-gas-up", "↑", "gas evolved", "state"),
-  row("chem-ppt-down", "↓", "precipitate", "state"),
+  row("chem-gas-up", "↑", "up arrow", "symbol"),
+  row("chem-ppt-down", "↓", "down arrow", "symbol"),
 ];
 
 /** @type {StarterRow[]} */
@@ -199,8 +199,8 @@ const SCIENCE_BIO_ROWS = [
   row("bio-mrna", "mRNA", "messenger R N A", "biology"),
   row("bio-atp", "ATP", "A T P", "biology"),
   row("bio-pcr", "PCR", "P C R", "biology"),
-  row("bio-bp", String.raw`(?<=\d\s?)bp\b`, "base pairs", "genetics", "No", 1),
-  row("bio-kb", String.raw`(?<=\d\s?)kb\b`, "kilobase pairs", "genetics", "No", 1),
+  quantity("bio-bp", "bp", "base pairs", "genetics"),
+  quantity("bio-kb", "kb", "kilobase pairs", "genetics"),
   row("bio-ug-per-mL", "µg/mL", "micrograms per milliliter", "concentration"),
   row("bio-cfu", "CFU", "colony forming units", "microbiology"),
   row("bio-od", "OD", "O D", "optical density"),
@@ -253,8 +253,8 @@ export const STARTER_CATEGORIES = [
 export const STARTER_PRESETS = [
   {
     id: "essentials",
-    label: "Essentials",
-    hint: "Small set for day one",
+    label: "Chemistry essentials",
+    hint: "Common chemistry readings and parentheses",
     rowIds: [
       "metric-mL",
       "metric-L",

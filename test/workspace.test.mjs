@@ -8,6 +8,8 @@ import { reviewSpeech, reviewSpeechWithMap } from "../src/core/review-speech.js"
 import { dictionaryHistory } from "../src/dictionary-history.js";
 import { combineWorkspaceChanges, rebaseWorkspaceRows } from "../src/core/workspace-changes.js";
 import JSZip from "jszip";
+import { signInTeam, signOutTeam } from "../src/supabase/team-auth.js";
+import { TEAM_SUPABASE } from "../src/supabase/team-config.js";
 
 const source = "Measure mL of HCl. Test lysozyme.";
 const items = [{ term: "mL", spoken: "milliliters", evidence: "Measure mL of HCl.", reason: "Unit.", action: "dictionary" }];
@@ -47,6 +49,73 @@ test("workspace has one source, class context and save; views preserve DOM, posi
   assert.equal(document.activeElement, $("#hs-workspace-dictionary-tab"));
   env.mounted.destroy();
 });
+
+for (const context of ["web", "extension"]) {
+  test(`${context} reuses team sign-in for class and entry creation`, async () => {
+    const env = setupDom({ connected: true, signedIn: false });
+    env.storage.setItem("hearsay-supabase-config", JSON.stringify(TEAM_SUPABASE));
+    const backend = globalThis.fetch;
+    let reads = 0;
+    let signIns = 0;
+    const created = [];
+    globalThis.fetch = async (url, options = {}) => {
+      const address = String(url);
+      if (address.startsWith(`${TEAM_SUPABASE.url}/auth/v1/token`)) {
+        signIns++;
+        return Response.json({ access_token: "team-token", refresh_token: "team-refresh" });
+      }
+      if (address.includes("/rest/v1/")) reads++;
+      if (address.endsWith("/rest/v1/classes") && options.method === "POST") {
+        assert.equal(options.headers.Authorization, "Bearer team-token");
+        created.push(JSON.parse(options.body)[0].slug);
+        return new Response(null, { status: 204 });
+      }
+      return backend(address.replace(TEAM_SUPABASE.url, "https://test.supabase.co"), options);
+    };
+    const workspace = await mountHearSayWorkspace(env.root, { context, initialView: "review" });
+    const $ = selector => env.root.querySelector(selector);
+    const courses = () => [...$("#hs-dict-ed-class").options].map(option => option.value);
+    try {
+      assert.deepEqual(courses(), ["demo"]);
+      $("#hs-content-type-term").click();
+      assert.equal($("#hs-ai-status").textContent, "Sign in to add a dictionary entry.");
+      $("#hs-workspace-settings-toggle").click();
+      $("#hs-dict-ed-add-class-toggle").click();
+      assert.equal($("#hs-workspace-class-error").textContent, "Sign in to manage class dictionaries.");
+      assert.ok($("#hs-dict-ed-new-class").classList.contains("hidden"));
+      assert.equal(reads, 0);
+      assert.equal($("#hs-dict-ed-team").hidden, false);
+
+      await signInTeam(TEAM_SUPABASE, "test-password");
+      await flush();
+      assert.deepEqual(courses(), ["demo", "chem113", "bio181"]);
+      assert.equal(workspace.getActiveSlug(), "chem113");
+      $("#hs-workspace-settings-close").click();
+      $("#hs-content-type-term").click();
+      $("#hs-content-manual").value = "lysozyme";
+      $("#hs-content-add-typed").click();
+      assert.ok($("[data-spoken='0']"));
+      $("#hs-workspace-settings-toggle").click();
+      $("#hs-dict-ed-add-class-toggle").click();
+      $("#hs-dict-ed-new-class-label").value = "Physics 201";
+      $("#hs-dict-ed-create-class").click();
+      await flush();
+      assert.deepEqual(created, ["physics-201"]);
+      assert.equal(workspace.getActiveSlug(), "physics-201");
+      assert.ok(document.querySelector("#hs-starter-skip"));
+      assert.equal(signIns, 1);
+      assert.equal(document.querySelector("#hs-team-form"), null);
+
+      signOutTeam();
+      assert.deepEqual(courses(), ["demo"]);
+      assert.equal(workspace.getActiveSlug(), "demo");
+      assert.equal(document.querySelector("#hs-starter-skip"), null);
+    } finally {
+      workspace.destroy();
+      signOutTeam();
+    }
+  });
+}
 
 test("manual and AI proposals share editing, one batch save and one Undo", async () => {
   const env = await setup(); const { $, edit } = env;
@@ -170,8 +239,40 @@ test("extension page capture enters the same source and review flow", async () =
   const env = await setup({ extension: true, beforeMount() { globalThis.chrome = { runtime: { id: "abcdefghijklmnopabcdefghijklmnop" }, windows: { getLastFocused: async () => ({ id: 1 }) }, tabs: { query: async () => [{ id: 2, url: "https://example.edu/lesson", title: "Lesson" }] }, scripting: { executeScript: async () => [{ result: { text: source, source: "selection", totalLength: source.length } }] } }; } });
   env.$("#hs-content-pull").click(); await flush();
   assert.equal(env.$("#hs-ai-source").value, source);
-  assert.match(env.$("#hs-content-source-details").textContent, /Lesson.*selection/);
+  assert.equal(env.$("#hs-content-capture-status").textContent, "");
+  assert.equal(env.$("#hs-ai-disclosure"), null);
+  assert.equal(env.$(".hs-workspace-title img").getAttribute("src"), "../icon32.png");
   env.$("#hs-ai-analyze").click(); await flush(); assert.equal(env.scans, 1);
+  env.mounted.destroy();
+});
+
+test("Pull selection replaces the passage directly after switching browser tabs", async () => {
+  let active = { id: 1, url: "https://example.edu/lesson", title: "First lesson" };
+  const secondText = "Read the second lesson.";
+  const env = await setup({ extension: true, beforeMount() {
+    window.confirm = () => { throw new Error("Pull selection should capture without confirmation."); };
+    globalThis.chrome = {
+      tabs: { query: async () => [active] },
+      scripting: { executeScript: async ({ target }) => {
+        assert.equal(target.tabId, active.id);
+        return [{ result: { text: active.id === 1 ? source : secondText, source: "selection" } }];
+      } },
+    };
+  } });
+  const { $ } = env;
+  assert.equal($("#hs-content-target"), null);
+  assert.equal($("#hs-content-capture-append"), null);
+  assert.equal($("#hs-ai-sample"), null);
+  $("#hs-content-pull").click(); await flush();
+  assert.equal($("#hs-ai-source").value, source);
+
+  active = { id: 2, url: "https://example.org/reading", title: "Second lesson" };
+  $("#hs-workspace-dictionary-tab").click();
+  $("#hs-workspace-review-tab").click();
+  $("#hs-content-pull").click(); await flush();
+  assert.equal($("#hs-ai-source").value, secondText);
+  assert.equal($("#hs-content-capture-status").textContent, "");
+  assert.equal($("#hs-content-source-details").textContent, "");
   env.mounted.destroy();
 });
 

@@ -1,5 +1,7 @@
 import { parseHTML } from "linkedom";
-export function setupDom({ connected = false } = {}) {
+import { TEAM_SUPABASE } from "../../src/supabase/team-config.js";
+
+export function setupDom({ connected = false, signedIn = connected } = {}) {
   const { window } = parseHTML('<!doctype html><html><body><div id="app"></div></body></html>');
   const values = new Map(); const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, String(value)), removeItem: key => values.delete(key) };
   Object.assign(globalThis, { window, document: window.document, localStorage: storage, location: { pathname: "/lab/", reload() {} },
@@ -47,6 +49,9 @@ export function setupDom({ connected = false } = {}) {
   };
   storage.setItem("hearsay-course-id", connected ? "chem113" : "demo");
   if (connected) storage.setItem("hearsay-supabase-config", JSON.stringify({ url: "https://test.supabase.co", anonKey: "test-key" }));
+  if (signedIn) storage.setItem("hearsay-team-session", JSON.stringify({
+    url: TEAM_SUPABASE.url, access_token: "team-fixture", refresh_token: "fixture-refresh", expires_at: Date.now() + 3600_000,
+  }));
   return { window, storage, rows, utterances, root: window.document.getElementById("app"), failWrites(value) { failWrites = value; } };
 }
 export const flush = async () => { for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve)); };

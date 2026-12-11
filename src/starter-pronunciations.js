@@ -314,7 +314,7 @@ export function openStarterPronunciationsModal({
     ensureClassListRendered();
     const rows = getSourceRows();
     return [...overlay.querySelectorAll(".hs-starter-copy-check")]
-      .filter((cb) => cb.checked && !cb.closest(".hs-starter-item")?.hidden)
+      .filter((cb) => cb.checked)
       .map((cb) => rows[Number(cb.dataset.copyIdx)])
       .filter(Boolean)
       .map(toEntryRow);
@@ -337,9 +337,7 @@ export function openStarterPronunciationsModal({
       return;
     }
     ensureClassListRendered();
-    const checks = [...overlay.querySelectorAll(".hs-starter-copy-check")].filter(
-      (c) => !c.closest(".hs-starter-item")?.hidden,
-    );
+    const checks = [...overlay.querySelectorAll(".hs-starter-copy-check")];
     const on = checks.filter((c) => c.checked).length;
     classSummaryEl.textContent = `${on} of ${rows.length} term${rows.length === 1 ? "" : "s"} selected from ${src?.label ?? activeSourceSlug}.`;
   }
@@ -347,7 +345,7 @@ export function openStarterPronunciationsModal({
   function getSelectedCatalogIds() {
     if (!includeCatalogCopy()) return [];
     return [...overlay.querySelectorAll(".hs-starter-check")]
-      .filter((cb) => cb.checked && !cb.closest(".hs-starter-item")?.hidden)
+      .filter((cb) => cb.checked)
       .map((cb) => cb.dataset.rowId)
       .filter(Boolean);
   }
@@ -608,6 +606,7 @@ export function openStarterPronunciationsModal({
   document.body.appendChild(overlay);
   document.addEventListener("keydown", onKeydown);
   overlay.querySelector(".hs-starter-path-radio:checked")?.focus();
+  return close;
 }
 
 function renderPresetOption(preset, radioName) {

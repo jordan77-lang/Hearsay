@@ -98,6 +98,18 @@ c\s?H2O	c of H two O	0	1
 c\s?H₂	c of H two	0	1
 # specific heat capacity variable for hydrogen gas with optional space
 c\s?H2	c of H two	0	1
+# plain-text manganese dioxide formula
+MnO2	manganese dioxide	1	0
+# manganese dioxide formula
+MnO₂	manganese dioxide	1	0
+# plain-text hydrogen peroxide formula
+H2O2	H two O two	0	0
+# hydrogen peroxide formula
+H₂O₂	H two O two	0	0
+# plain-text water formula
+H2O	H two O	0	0
+# water formula
+H₂O	H two O	0	0
 # plain-text hydrogen molecule
 H2	H two	0	0
 # hydrogen molecule
@@ -110,26 +122,14 @@ O₂	O two	0	0
 N2	N two	0	0
 # nitrogen molecule
 N₂	N two	0	0
-# plain-text water formula
-H2O	H two O	0	0
-# water formula
-H₂O	H two O	0	0
-# plain-text hydrogen peroxide formula
-H2O2	H two O two	0	0
-# hydrogen peroxide formula
-H₂O₂	H two O two	0	0
 # plain-text ammonia formula
 NH3	N H three	0	0
 # ammonia formula
 NH₃	N H three	0	0
 # nitrogen monoxide formula
-NO	N O	0	2
+NO	N O	1	2
 # hydrochloric acid formula
 HCl	H C L	0	0
-# plain-text manganese dioxide formula
-MnO2	M N O two	0	0
-# manganese dioxide formula
-MnO₂	M N O two	0	0
 # zinc chemical symbol
 Zn	zinc	0	0
 # sodium chloride formula
@@ -150,16 +150,6 @@ Cl⁻	chloride ion	0	0
 H2:O2	H two to O two	0	0
 # hydrogen-to-oxygen ratio
 H₂:O₂	H two to O two	0	0
-# ratio notation
-1:2	one to two	0	0
-# ratio notation
-1:1	one to one	0	0
-# ratio notation
-2:1	two to one	0	0
-# ratio notation
-3:1	three to one	0	0
-# ratio notation
-4:1	four to one	0	0
 # plain-text reaction
 2H2 + O2 -> 2H2O	two H two plus O two yields two H two O	0	0
 # combustion reaction
@@ -197,7 +187,7 @@ joule	jool	0	2
 # phonetic reading of joules
 joules	jools	0	2
 # milliliter symbol
-mL	milliliters	0	0
+mL	milliliters	1	2
 # degree Celsius symbol
 °C	degrees Celsius	0	0
 # fuel name
@@ -222,8 +212,8 @@ T₂ = T₁ + ΔT	T of 2 equals T of 1 plus delta T	0	0
 K2	K two	0	2
 # hyphenated device name
 photo-catalyzer	photo catalyzer	0	2
-# minute abbreviation used on axes
-min	minutes	0	2
+# minute abbreviation after a measured quantity
+(?<=\d[ \u00a0])min\b	minutes	1	1
 # stir rate unit
 rpm	revolutions per minute	0	2
 # degree Fahrenheit symbol
@@ -235,11 +225,11 @@ C8H18	C eight H eighteen	0	0
 # isooctane formula with Unicode subscripts
 C₈H₁₈	C eight H eighteen	0	0
 # hydroxyl group without dash
-OH	O H	0	2
+OH	O H	1	2
 # hydroxyl group with hyphen
--OH	O H group	0	0
+-OH	O H group	1	0
 # hydroxyl group with en dash
-–OH	O H group	0	0
+–OH	O H group	1	0
 # plain-text methyl group notation
 H3C	H three C	0	0
 # methyl group notation with Unicode subscript
@@ -282,10 +272,10 @@ N=O	N double bond O	0	0
 N-H	N single bond H	0	0
 # nitrogen hydrogen single bond using en dash
 N–H	N single bond H	0	0
-# capital M concentration unit, as in 3 M HCl; phonetic reading for molar
-M	moh lurr	1	2
-# general ratio pattern; reads colon between numbers as to
-\b(\d+(?:\.\d+)?)\s?:\s?(\d+(?:\.\d+)?)\b	\1 to \2	0	1
+# capital M after a measured quantity, as in 3 M HCl
+(?<=\d[ \u00a0])M\b	moh lurr	1	1
+# numeric ratio with explicit wording, keeping clock times distinct
+(\bratio(?: is| of)?[ \u00a0]+)(\d+(?:\.\d+)?)[ \u00a0]*:[ \u00a0]*(\d+(?:\.\d+)?)\b	\1\2 to \3	0	1
 # hydrogen-to-oxygen ratio with Unicode subscripts
 H₂\s?:\s?O₂	H two to O two	0	1
 # hydrogen-to-oxygen ratio with plain-text numbers
@@ -309,7 +299,7 @@ H2\s?:\s?O2	H two to O two	0	1
 # metric volume unit after a number using u for micro
 (?<=\d)\s?uL\b	microliters	0	1
 # metric volume unit after a number
-(?<=\d)\s?mL\b	milliliters	0	1
+(?<=\d)\s?mL\b	 milliliters	1	1
 # metric volume unit after a number lowercase variant
 (?<=\d)\s?ml\b	milliliters	0	1
 # metric volume unit after a number
@@ -379,10 +369,6 @@ m³	cubic meters	0	0
 # plain-text volume unit
 m3	cubic meters	0	0
 # imperial length unit after a number
-(?<![A-Za-z])\d\s+in\b	inches	0	1
-# imperial length unit after a number with period
-(?<![A-Za-z])\d\s+in\.\b	inches	0	1
-# imperial length unit after a number
 (?<=\d)\s?ft\b	feet	0	1
 # imperial length unit after a number with period
 (?<=\d)\s?ft\.\b	feet	0	1
@@ -432,8 +418,6 @@ NASA	NASS uh	0	2
 HLS	H L S	0	2
 # Reaction Control System acronym
 RCS	R C S	0	2
-# likely plain-text water formula typo using zero instead of two
-H20	H two O	0	0
 # plain-text ferric nitrate formula
 Fe(NO3)3	F E open parenthesis N O three close parenthesis three	0	0
 # ferric nitrate formula with unicode subscripts

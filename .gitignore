@@ -2,15 +2,17 @@ node_modules/
 _site/
 dist/
 test-document/
+/local/
 *.pdf
 !docs/HearSay-Author-User-Guide.pdf
 *.docx
 supabase/config.local.json
 supabase/config.public.json
+supabase/.temp/
 createai/config.local.json
 createai/examples.local.json
 .env
-!.env.local
+.env.local
 # Local instructor test files (not course templates)
 docs/Mod*.csv
 docs/*pronunciations*.csv

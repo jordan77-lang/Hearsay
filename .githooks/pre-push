@@ -5,7 +5,7 @@ while read -r local_ref local_sha remote_ref remote_sha
 do
   case "$local_sha" in *[!0]*) ;; *) continue ;; esac
   # The check must inspect the files being pushed, not an uncommitted rebuild.
-  if ! git diff --quiet "$local_sha" -- manifest.json package.json package-lock.json download/hearsay-chrome-extension.zip src extension tools/check-extension-release.mjs tools/extension-release.mjs tools/release-scope.mjs; then
+  if ! git diff --quiet "$local_sha" -- manifest.json package.json package-lock.json 'icon*.png' download/hearsay-chrome-extension.zip src extension tools/check-extension-release.mjs tools/extension-release.mjs tools/release-scope.mjs; then
     echo "Chrome extension inputs or ZIP differ from the commit being pushed. Commit the matching package first." >&2
     exit 1
   fi

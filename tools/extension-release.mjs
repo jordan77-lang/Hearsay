@@ -1,6 +1,6 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { isReleasePath } from "./release-scope.mjs";
+import { FAVICON_FILES, isReleasePath } from "./release-scope.mjs";
 
 export const EXTENSION_ZIP = "download/hearsay-chrome-extension.zip";
 const EXTENSION_SHORTCUTS = ["INSTALL.bat", "INSTALL-Mac.command", "INSTALL.txt"];
@@ -16,7 +16,8 @@ export function extensionFiles(root) {
     }
   }
   files.set("manifest.json", "manifest.json");
-  for (const directory of ["src", "extension"]) collect(directory);
+  for (const icon of FAVICON_FILES) files.set(icon, icon);
+  collect("src");
   for (const name of EXTENSION_SHORTCUTS) files.set(name, `extension/${name}`);
   return files;
 }

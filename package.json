@@ -1,6 +1,6 @@
 {
   "name": "hearsay",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "HearSay — authoring assistant that helps course authors make Canvas content pronounceable by screen readers without requiring students to edit personal dictionaries.",
   "type": "module",

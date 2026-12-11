@@ -6,7 +6,7 @@ import {
   getStarterRowIdsForPreset,
   getStarterRowsByIds,
 } from "../src/starter-pronunciation-catalog.js";
-import { loadEditorPreviewDictionary } from "../src/core/dictionary.js";
+import { applyDictionary, loadBundledChemistryDictionary, loadEditorPreviewDictionary } from "../src/core/dictionary.js";
 import { rowsToDic } from "../src/supabase/dictionary-format.js";
 import { entriesToRuleRows } from "../src/supabase/dictionary-format.js";
 import { toDictionarySpeechByLine, formatDictionarySpeechHtmlByLine, toLabDictionarySpeechByLine } from "../src/core/transform.js";
@@ -134,7 +134,24 @@ test("formula spoken text does not cascade through unit rules", () => {
   loadStarterPreset("all");
   const spoken = toDictionarySpeechByLine("Add 0.10 M HCl.").replace(/\s+/g, " ");
   assert.match(spoken, /molar/i);
-  assert.match(spoken, /hydrochloric acid/i);
+  assert.match(spoken, /hydrogen chloride/i);
   // "H C L" would be rewritten to "H C liters" by the liters rule.
   assert.doesNotMatch(spoken, /liters/i);
+});
+
+test("starter readings preserve formula and range meaning without expanding time or prose", () => {
+  loadStarterPreset("all");
+  const spoken = toDictionarySpeechByLine("C₆H₁₂O₆ appears on pages 5-10 at 5 pm. This is a gal of water. Distance is 6 ft.").replace(/\s+/g, " ");
+  assert.match(spoken, /C six H twelve O six/);
+  assert.match(spoken, /5-10/);
+  assert.doesNotMatch(spoken, /minus|picometers|gallons|glucose/);
+  assert.match(spoken, /6 feet/);
+});
+
+test("demo readings distinguish symbols and units from ordinary text and clock times", () => {
+  loadBundledChemistryDictionary("demo");
+  assert.equal(applyDictionary("HTML at 11:20, with no minimum."), "HTML at 11:20, with no minimum.");
+  assert.match(applyDictionary("Mix MnO₂ with 5 mL of water."), /manganese dioxide with 5 milliliters/);
+  assert.match(applyDictionary("M is mass; add 0.5 M solution and wait 5 min."), /M is mass; add 0\.5 moh lurr solution and wait 5 minutes/);
+  assert.match(applyDictionary("Use a ratio of 1:2."), /ratio of 1 to 2/);
 });

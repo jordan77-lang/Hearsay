@@ -363,7 +363,8 @@ export function normalizeMathMinusVisible(text) {
   if (!text) return text;
   let s = String(text);
   s = s.replace(/(?<=\s)-(?=\s)/g, "\u2212");
-  s = s.replace(/(?<=[0-9Ttvxn])-(?=[0-9Ttvxn])/gi, "\u2212");
+  // A tight numeric pair can be a page range or date.
+  s = s.replace(/(?<=[Ttvxn])-(?=[0-9Ttvxn])|(?<=\d)-(?=[Ttvxn])/gi, "\u2212");
   return s;
 }
 

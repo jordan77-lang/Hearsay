@@ -20,7 +20,7 @@ export function createSupabaseClient(config) {
     const h = { ...headers };
     if (prefer) h.Prefer = prefer;
     // Browser authors signed in with the team password send their session, so
-    // Supabase lets them edit; otherwise the public key can only read.
+    // Supabase can enforce team access for reads and writes.
     // Command-line tools using a service-role key are never affected.
     if (!config.serviceRoleKey && config.anonKey) {
       const token = await teamAccessToken(baseUrl, config.anonKey);

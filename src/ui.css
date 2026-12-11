@@ -2973,6 +2973,7 @@ button.hs-ext-nav-link:hover {
 .hs-workspace .hs-dict-editor-head { display: block; margin-bottom: .25rem; }
 .hs-workspace-title, .hs-workspace-toolbar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
 .hs-workspace-title h1 { font-size: 1.25rem; margin: 0 0 .5rem; }
+.hs-ext-workspace .hs-workspace-title h1 { display: flex; align-items: center; gap: .45rem; }
 .hs-workspace-toolbar { align-items: flex-end; }
 .hs-workspace #hs-dict-ed-connect-note { margin: .35rem 0 0; font-size: .8125rem; }
 .hs-workspace #hs-dict-ed-connect-note:empty { display: none; }
@@ -3310,8 +3311,7 @@ button.hs-ext-nav-link:hover {
 
 /* Read-only status (team project, not signed in) uses the amber dot. */
 
-/* Settings is an icon button; Export dictionary opens a side panel like Settings. */
-.hs-icon-btn { min-width: 2.5rem; padding-inline: .6rem; font-size: 1.05rem; line-height: 1; }
+/* Export dictionary opens a side panel like Settings. */
 .hs-workspace #hs-workspace-preparation.hs-workspace-export { margin: 0; padding: 1rem; border-radius: 0; }
 .hs-workspace-export .hs-dict-editor-download { margin: 0; }
 #hs-workspace-draft-note, .hs-ai-access > p { margin: 0; }
@@ -3324,3 +3324,43 @@ button.hs-ext-nav-link:hover {
 .hs-extension-update { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .75rem; margin-bottom: .75rem; padding: .75rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
 .hs-extension-update p { margin: 0; overflow-wrap: anywhere; }
 .hs-extension-update > .ss-sub { flex-basis: 100%; }
+
+.hs-workspace:not(.hs-ext-workspace) > .hs-workspace-tabrow {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.hs-workspace:not(.hs-ext-workspace) > .hs-workspace-tabrow > .hs-workspace-toolbar {
+  flex: none;
+  width: 100%;
+  margin-left: 0;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+
+.hs-ext-workspace > .hs-workspace-tabrow {
+  display: grid;
+  gap: .75rem;
+}
+.hs-ext-workspace .hs-workspace-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.hs-ext-workspace .hs-workspace-tabrow > .hs-workspace-toolbar { margin-left: 0; }
+.hs-ext-workspace .hs-workspace-tabs .ss-btn { min-height: 2.5rem; }
+.hs-ext-workspace .hs-content-card { padding: .875rem; }
+.hs-ext-workspace .hs-content-top > #hs-content-capture {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex-basis: 100%;
+}
+.hs-content-capture {
+  display: grid;
+  gap: .5rem;
+  padding-block: .625rem;
+  border-block: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.hs-content-capture > .ss-btn { justify-self: start; }
+.hs-content-capture #hs-content-capture-status:empty { position: absolute; }
+#hs-content-source-details:empty { display: none; }
+#hs-content-source-details { overflow-wrap: anywhere; }

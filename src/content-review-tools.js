@@ -3,7 +3,7 @@ import { splitDocumentSections } from "./core/document-text.js";
 import { AI_TEXT_LIMIT } from "./core/ai-dictionary.js";
 import { reviewSpeechWithMap } from "./core/review-speech.js";
 import { speakQueued, cancelSpeech, toggleSpeechPause, subscribeSpeechPauseState, subscribeSpeechState, isSpeechActive } from "./speech.js";
-import { pullTextFromActiveTab, pullSourceLabel } from "./extension/pull-from-tab.js";
+import { pullTextFromActiveTab } from "./extension/pull-from-tab.js";
 import { requestExtensionSiteAccess } from "./extension/permissions.js";
 
 // The word at a caret offset. Whitespace-delimited, so notation such as kJ/mol
@@ -42,11 +42,17 @@ const SCOPES = {
 //    own play/pause button. The written text is colour-coded in the text box.
 //  - captureHost: above the text box (extension page capture, source details)
 //  - host: below the text box (hint, add term, recovery)
-export function mountContentReviewTools(host, { listenHost = host, cellsHost = host, captureHost = host, extension, sourceInput: source, getState, changed, addTerm, getPreview, status, isBusy, getLegacyScope, getCourseId, onSelectionChange = () => {} }) {
-  captureHost.insertAdjacentHTML("beforeend", `${extension ? `<div class="hs-review-actions hs-content-capture"><label>Capture action <select id="hs-content-capture-mode" class="ss-btn"><option value="replace">Replace passage</option><option value="append">Append selection</option></select></label><button type="button" id="hs-content-pull" class="ss-btn">Pull selection</button><button type="button" id="hs-content-pull-page" class="ss-btn">Pull page text</button></div>
-    <details class="hs-content-capture-help"><summary>Embedded editor access</summary><p class="ss-sub">Allow the embedded editor’s site only if its selection is blocked. For Google Docs, paste the selection or import a Word export.</p>
+export function mountContentReviewTools(host, { listenHost = host, cellsHost = host, captureHost = host, extension, sourceInput: source, getState, changed, addTerm, getPreview, status, isBusy, getLegacyScope, getCourseId, canAddTerm, onSelectionChange = () => {} }) {
+  captureHost.insertAdjacentHTML("beforeend", `${extension ? `<div class="hs-content-capture" role="group" aria-label="Capture webpage text">
+    <div class="hs-review-actions">
+      <button type="button" id="hs-content-pull" class="ss-btn primary">Pull selection</button>
+      <button type="button" id="hs-content-pull-page" class="ss-btn">Pull page text</button>
+    </div>
+    <p id="hs-content-capture-status" class="ss-sub" role="status"></p>
+    <button type="button" class="ss-btn" id="hs-content-site-settings" hidden>Open Chrome site access</button>
+    <details id="hs-content-editor-access" class="hs-content-capture-help" hidden><summary>Embedded editor access</summary><p class="ss-sub">Enter the site that hosts the embedded editor to let HearSay read its selection.</p>
     <label for="hs-content-editor-url">Embedded editor address</label><input type="url" class="ss-input" id="hs-content-editor-url" placeholder="https://example.edu" />
-    <button type="button" class="ss-btn" id="hs-content-allow-editor">Allow this site</button></details>` : ""}
+    <button type="button" class="ss-btn" id="hs-content-allow-editor">Allow this site</button></details></div>` : ""}
     <p id="hs-content-source-details" class="ss-sub"></p>`);
   listenHost.insertAdjacentHTML("beforeend", `<button type="button" id="hs-content-add" class="ss-btn hs-add-term" hidden>+ Add term</button>
     <button type="button" id="hs-content-type-term" class="ss-btn" aria-controls="hs-content-manual-form" aria-expanded="false">Type a term</button>
@@ -354,6 +360,7 @@ export function mountContentReviewTools(host, { listenHost = host, cellsHost = h
   on($("add"), "click", add);
   on($("add-typed"), "click", add);
   function showManual(open) {
+    if (open && !canAddTerm()) return;
     $("manual-form").hidden = !open;
     $("type-term").setAttribute("aria-expanded", String(open));
     if (open) $("manual").focus();
@@ -369,7 +376,7 @@ export function mountContentReviewTools(host, { listenHost = host, cellsHost = h
     $("source-details").textContent = /^(From \S+ file|\S+ · Complete extracted text)$/.test(state.sourceDetails || "") ? "" : state.sourceDetails || "";
     if (extension) {
       $("pull").disabled = isBusy() || pullBusy;
-      $("pull-page").disabled = isBusy() || pullBusy || $("capture-mode").value === "append";
+      $("pull-page").disabled = isBusy() || pullBusy;
     }
   }
   for (const button of cellsHost.querySelectorAll(".hs-step[data-step]")) on(button, "click", () => step(Number(button.dataset.step)));
@@ -377,33 +384,43 @@ export function mountContentReviewTools(host, { listenHost = host, cellsHost = h
   on($("hear-default"), "click", () => hear(false));
   on($("hear-class"), "click", () => hear(true));
   const unsubscribePause = subscribeSpeechPauseState(isPaused => { if (destroyed) return; paused = isPaused; if (playingButton) showPlaying(playingButton); });
+  function captureStatus(message) { $("capture-status").textContent = message; }
   async function pull(mode) {
-    if (isBusy() || pullBusy) return; pullBusy = true; refresh(); status("Reading the source page…");
-    const startedState = getState();
-    const append = mode === "selection" && $("capture-mode").value === "append";
+    if (isBusy() || pullBusy) return;
+    $("site-settings").hidden = true;
+    $("editor-access").hidden = true;
+    pullBusy = true;
+    refresh();
+    captureStatus("");
+    const state = getState();
+    const previousText = state.source;
     try {
       const capture = await pullTextFromActiveTab(globalThis.chrome, mode);
-      if (destroyed || startedState !== getState()) return;
-      if (!capture.ok) return status(capture.error);
-      const state = getState();
-      if (append && capture.source !== "selection") return status("Select text on the source page before appending.");
-      const text = append && state.source ? `${state.source}\n\n${capture.text}` : capture.text;
-      if (text.length > AI_TEXT_LIMIT) return status(`The combined content exceeds ${AI_TEXT_LIMIT.toLocaleString("en-US")} characters. Your current content is kept.`);
-      if (!append && state.source && state.source !== text && !window.confirm("Replace the captured passage? Review decisions are retained until you analyze again.")) return;
-      state.source = text; state.sentence = 0;
-      state.sourceDetails = `${capture.tabTitle || "Source page"} · ${pullSourceLabel(capture.source)}${capture.truncated ? ` · Truncated from ${Number(capture.totalLength).toLocaleString()} characters; select another section for the rest.` : ""}`;
-      source.value = text; source.dispatchEvent(new Event("input", { bubbles: true })); refresh();
-      status("Passage captured. Check the source before listening or asking for AI suggestions.");
-    } catch (error) { status(`Capture failed: ${error.message}`); }
+      if (destroyed) return;
+      if (state !== getState() || previousText !== state.source) return captureStatus("The passage changed while capturing. Pull again to use the active tab.");
+      $("editor-access").hidden = !capture.needsEditorAccess;
+      $("site-settings").hidden = !capture.needsSiteAccess || !globalThis.chrome?.runtime?.id || !globalThis.chrome.tabs?.create;
+      if (!capture.ok) return captureStatus(capture.error);
+      state.source = capture.text;
+      state.sentence = 0;
+      state.sourceDetails = capture.truncated
+        ? `First ${capture.text.length.toLocaleString()} of ${Number(capture.totalLength).toLocaleString()} characters`
+        : "";
+      source.value = capture.text;
+      source.dispatchEvent(new Event("input", { bubbles: true }));
+    } catch (error) { if (!destroyed) captureStatus(`Capture failed: ${error.message}`); }
     finally { pullBusy = false; if (!destroyed) refresh(); }
   }
   if (extension) {
     on($("pull"), "click", () => void pull("selection"));
     on($("pull-page"), "click", () => void pull("body"));
-    on($("capture-mode"), "change", refresh);
+    on($("site-settings"), "click", async () => {
+      try { await chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` }); }
+      catch { captureStatus("Open chrome://extensions, select Details for HearSay, and check Site access."); }
+    });
     on($("allow-editor"), "click", async () => {
-      try { await requestExtensionSiteAccess($("editor-url").value); status("Site access granted. Select text in the editor and try Pull selection."); }
-      catch (error) { status(error.message); }
+      try { await requestExtensionSiteAccess($("editor-url").value); if (!destroyed) captureStatus("Site access granted. Highlight text in the editor and pull again."); }
+      catch (error) { if (!destroyed) captureStatus(error.message); }
     });
   }
   function refreshRecovery() {

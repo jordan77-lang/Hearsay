@@ -22,7 +22,13 @@ Before publishing a workspace that uses atomic saves, apply
 `supabase/migrations/20261209000100_atomic_class_dictionary_save.sql` to the team
 database. The function uses the project's existing table grants and row-level security.
 
-The extension offers Replace passage and Append selection in Review content, with page provenance, capture type and explicit truncation notices. It mounts the same workspace as the website. No passage-transfer buttons or separate Lab save path are used. Browser speech is an approximation, not a reproduction of JAWS in the source application.
+The website and Chrome extension show the bundled demo until team sign-in. Apply
+[`supabase/team-access.sql`](supabase/team-access.sql) to the team project to
+require the team account for direct API reads and writes as well.
+
+In the extension, **Pull selection** and **Pull page text** replace the passage in
+Review content and show a notice if the text was truncated. The extension uses
+the same workspace as the website. Browser speech is an approximation of JAWS.
 
 Old `/lab/` and `/dictionary/` bookmarks redirect into the shared workspace. Existing AI review keys and dictionary drafts are retained. An otherwise empty review recovers a previous Lab passage when it fits; **Recover previous Lab work** exposes older passages (split into sections if needed), term drafts and queue entries without overwriting a different AI passage. Previous Lab data is kept in its original storage key. Website and extension storage remain separate.
 
@@ -214,13 +220,15 @@ authentication and usage controls.
 
 On the built-in HearSay project, use **Team sign-in** beside **Get AI suggestions**
 in the side panel. The extension has its own sign-in and drafts. Hosted AI uses
-the same Supabase function as the website. Deploy the function with extension
-origin support before distributing v0.2.0.
+the same Supabase function as the website. The deployed function must allow
+extension origins for hosted AI to work in the side panel.
 
-For capture, open the course tab and click the HearSay toolbar icon. **Pull selection**
-uses the highlighted text, while **Pull page text** captures visible top-level
-page text. **Embedded editor access** can grant access to a single additional
-site. For Google Docs, paste the selection or import a Word export.
+With the HearSay side panel open, highlight text on the active webpage and choose
+**Pull selection** to replace the current passage. You can switch tabs and keep
+using the side panel. Chrome’s **On all sites** setting enables capture across tabs.
+**Pull page text** captures
+visible top-level page text. If Google Docs doesn’t expose your highlight to the
+browser, copy and paste it into Review content.
 
 #### Custom projects using the local helper
 
@@ -405,12 +413,14 @@ Retained for future work and excluded from current releases. MathSay builds LaTe
 manifest.json            Chrome extension (MV3) manifest
 mathsay/                 Paused MathSay source (excluded from releases)
 playground/              Paused legacy redirect (excluded from releases)
-lab/                     Screen Reader Lab (raw vs dictionary speech)
-dictionary/              Class dictionary editor + NVDA export
-src/                     App logic (core engine, UI, Supabase, lab, dictionary)
+workspace/               Active authoring workspace on the website
+lab/ and dictionary/     Redirects for older bookmarks
+src/                     Shared app code, speech engine, and Supabase client
 tools/                   build-dictionary, build-pages, pack-extension, serve, Supabase CLI
 test/                    Node test suite; test/fixtures/ sample Supabase export CSV
 docs/chatgpt-dictionary-project/  Instructor ChatGPT project files (optional)
+examples/                Local course examples for the AI helper
+local/jaws-backups/      Local JAWS backup files (gitignored)
 ```
 
 The engine has **no npm dependencies** and runs unchanged in the extension,
@@ -475,7 +485,7 @@ Download **`download/hearsay-chrome-extension.zip`** from the site (or run `npm 
 4. **☁ Connect** once (Supabase URL + anon key — stored in the extension).
 5. Side panel: the same **Review content** and **Class dictionary** workspace as the website. One class selector, passage, review queue, combined save and Undo are shared across views.
 
-**Pull from page** reads the course tab you have open (not the welcome tab). Click that page first, select text, then Pull.
+**Pull selection** reads highlighted text on the active webpage.
 
 After you change extension files locally, run `npm run pack:extension` again and
 reload the same unpacked folder at `chrome://extensions` to keep its identity and drafts.

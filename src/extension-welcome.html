@@ -4,6 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>HearSay extension installed</title>
+    <link rel="icon" type="image/png" sizes="16x16" href="../icon16.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="../icon32.png" />
+    <link rel="icon" type="image/png" sizes="48x48" href="../icon48.png" />
+    <link rel="icon" type="image/png" sizes="128x128" href="../icon128.png" />
     <script src="theme-init.js"></script>
     <link rel="stylesheet" href="ui.css" />
   </head>
@@ -11,16 +15,19 @@
     <main class="ss-wrap" style="max-width: 520px">
       <header class="ss-page-header">
         <h1 class="ss-title">HearSay is installed</h1>
-        <p class="ss-sub">Use HearSay beside your course page to review pronunciations and prepare a JAWS dictionary for your class.</p>
+        <p class="ss-sub">Review pronunciation and manage your class dictionary beside your course page.</p>
       </header>
 
       <ol class="hs-ext-install-steps">
-        <li>Pin <strong>HearSay</strong> from Chrome’s Extensions menu.</li>
-        <li>Open your course tab and click the HearSay toolbar icon to grant access to that tab.</li>
-        <li>In <strong>Review content</strong>, highlight text and choose <strong>Pull selection</strong>. Choose <strong>Pull page text</strong> to capture the visible page text.</li>
-        <li>For Google Docs, paste the selection or import a Word export.</li>
-        <li>Use <strong>Team sign-in</strong> beside <strong>Get AI suggestions</strong>. To share saved readings, choose <strong>Export dictionary</strong> and download the JAWS backup.</li>
+        <li><strong>Open HearSay.</strong> In Chrome’s Extensions menu, pin HearSay and click its toolbar icon.</li>
+        <li><strong>Capture a passage.</strong> Highlight text on a webpage and choose <strong>Pull selection</strong> in the side panel.</li>
+        <li><strong>Review the reading.</strong> Compare the estimated JAWS reading with your class dictionary preview. Use <strong>Team sign-in</strong> for AI suggestions.</li>
       </ol>
+
+      <details class="hs-ext-install-callout">
+        <summary>Capture help</summary>
+        <p>To capture as you switch tabs, set HearSay’s Chrome site access to <strong>On all sites</strong>. If Google Docs doesn’t expose your highlight, copy and paste it into Review content.</p>
+      </details>
 
       <div class="ss-controls" style="margin-top: 20px">
         <button type="button" class="ss-btn primary" id="hs-ext-close">Close this tab</button>

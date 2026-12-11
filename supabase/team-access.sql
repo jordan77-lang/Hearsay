@@ -1,15 +1,12 @@
 -- HearSay team access
 -- ===================
--- Anyone can READ the class dictionaries. Only the team account
--- (dreamscape@hearsay.team, signed in with the team password) can ADD, CHANGE
--- or DELETE them.
+-- Only the signed-in team account can read or change cloud class dictionaries.
+-- The public demo is bundled with the application.
 --
 -- Run this once in Supabase → SQL Editor → New query → Run,
 -- AFTER creating the team user (Authentication → Users → Add user).
 -- It is safe to run again: it rebuilds the same rules each time.
 --
--- Want reading to require the password too? Change the line marked
--- "READ RULE" so it uses the same team check as the edit rules.
 
 do $$
 declare
@@ -32,13 +29,12 @@ begin
     -- 2. Turn on row-level security so only the rules below apply.
     execute format('alter table public.%I enable row level security', t);
 
-    -- 3. Table permissions: the public key may only read.
-    execute format('revoke insert, update, delete on public.%I from anon', t);
-    execute format('grant select on public.%I to anon, authenticated', t);
-    execute format('grant insert, update, delete on public.%I to authenticated', t);
+    -- 3. Table permissions: only authenticated requests reach the policies.
+    execute format('revoke all on public.%I from public, anon', t);
+    execute format('grant select, insert, update, delete on public.%I to authenticated', t);
 
-    -- 4. READ RULE: anyone can read.
-    execute format('create policy "hearsay read" on public.%I for select to anon, authenticated using (true)', t);
+    -- 4. Only the team may read private classes and entries.
+    execute format('create policy "hearsay team read" on public.%I for select to authenticated using ((auth.jwt() ->> ''email'') = %L)', t, team_email);
 
     -- 5. EDIT RULES: only the signed-in team account.
     execute format('create policy "hearsay team insert" on public.%I for insert to authenticated with check ((auth.jwt() ->> ''email'') = %L)', t, team_email);
@@ -50,8 +46,7 @@ end $$;
 -- New rows may need their id counters.
 grant usage, select on all sequences in schema public to authenticated;
 
--- Check the result: each table should list one "hearsay read" rule and three
--- "hearsay team ..." rules, and nothing else.
+-- Check that each table lists four team policies.
 select tablename, policyname, cmd, roles
 from pg_policies
 where schemaname = 'public' and tablename in ('classes', 'courses', 'dictionary_rules', 'entries')

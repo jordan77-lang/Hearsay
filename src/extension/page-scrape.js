@@ -13,17 +13,31 @@ export function scrapePageTextInPage(mode = "selection") {
     const body = window === window.top ? document.body?.innerText?.trim?.() : "";
     return body ? capture(body, "body", 6000) : null;
   }
-  const el = typeof document === "undefined" ? null : document.activeElement;
-  if (el?.tagName === "TEXTAREA" || el?.tagName === "INPUT") {
-    if (el.type === "password" || !Number.isInteger(el.selectionStart) || el.selectionEnd <= el.selectionStart) return null;
-    const selected = el.value.slice(el.selectionStart, el.selectionEnd).trim();
+  function readSelection(doc, view) {
+    const el = doc?.activeElement;
+    if (el?.tagName === "IFRAME") {
+      // The parent can read a focused same-origin editor, including about:blank.
+      const editor = el.contentDocument;
+      return editor ? readSelection(editor, editor.defaultView) : { blockedEditor: true };
+    }
+    if (el?.tagName === "TEXTAREA" || el?.tagName === "INPUT") {
+      if (el.type === "password" || !Number.isInteger(el.selectionStart) || el.selectionEnd <= el.selectionStart) return null;
+      const selected = el.value.slice(el.selectionStart, el.selectionEnd).trim();
+      return selected ? capture(selected, "selection", 12000) : null;
+    }
+    const selected = view?.getSelection?.()?.toString().trim();
     return selected ? capture(selected, "selection", 12000) : null;
   }
-  const sel = window.getSelection?.()?.toString?.()?.trim?.();
-  if (sel && sel.length > 0) {
-    return capture(sel, "selection", 12000);
+  const doc = typeof document === "undefined" ? null : document;
+  const selection = readSelection(doc, window);
+  if (selection?.text || window.location?.hostname !== "docs.google.com" || !doc) return selection;
+
+  // The Docs input frame can retain a browser selection when the side panel takes focus.
+  const editor = doc.querySelector("iframe.docs-texteventtarget-iframe")?.contentDocument;
+  if (editor && editor !== doc.activeElement?.contentDocument) {
+    return readSelection(editor, editor.defaultView) ?? selection;
   }
-  return null;
+  return selection;
 }
 
 const SOURCE_PRIORITY = { selection: 0, focused: 1, body: 2 };
@@ -50,9 +64,11 @@ export function pickBestScrapeResult(injectionResults) {
   return { text: best.text, source: best.source, truncated: Boolean(best.truncated), totalLength: best.totalLength ?? best.text.length };
 }
 
+export const SITE_ACCESS_MESSAGE = "Chrome hasn’t shared this page with HearSay. For direct capture across tabs, open HearSay’s extension details and set Site access to On all sites.";
+
 /** @param {string | undefined} tabUrl */
 export function canPullFromTabUrl(tabUrl) {
-  if (!tabUrl) return { ok: false, reason: "Open the course tab and click the HearSay toolbar icon to grant access. You can also paste the text." };
+  if (!tabUrl) return { ok: false, reason: SITE_ACCESS_MESSAGE };
   const lower = tabUrl.toLowerCase();
   if (
     lower.startsWith("chrome://") ||

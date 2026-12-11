@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   scrapePageTextInPage,
   pickBestScrapeResult,
@@ -59,6 +60,81 @@ test("capture uses only a selected substring unless page text was explicitly req
   box.selectionEnd = box.selectionStart;
   assert.equal(scrape("selection"), null);
   assert.equal(scrape("body").text, "Visible page text.");
+});
+
+test("tab capture uses the active webpage across sites without a toolbar click", async () => {
+  const manifest = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
+  const tabs = [
+    { id: 1, url: "https://example.edu/course", title: "Course" },
+    { id: 2, url: "http://example.org/reading", title: "Reading" },
+  ];
+  let active = tabs[0];
+  const chrome = {
+    tabs: { query: async () => {
+      const { protocol } = new URL(active.url);
+      return [manifest.host_permissions.includes(`${protocol}//*/*`) ? active : { id: active.id }];
+    } },
+    scripting: { executeScript: async ({ target }) => {
+      assert.equal(target.tabId, active.id);
+      assert.equal(target.allFrames, false);
+      return [{ result: { text: `Selected from ${active.title}`, source: "selection" } }];
+    } },
+  };
+
+  for (const tab of tabs) {
+    active = tab;
+    const capture = await pullTextFromActiveTab(chrome);
+    assert.equal(capture.text, `Selected from ${tab.title}`, capture.error);
+    assert.equal(capture.tabUrl, tab.url);
+  }
+});
+
+test("same-origin editor capture works even when Chrome blocks all-frame injection", async () => {
+  const editor = {
+    activeElement: { tagName: "TEXTAREA", value: "Before. ΔT. After.", selectionStart: 8, selectionEnd: 11 },
+  };
+  const document = { activeElement: { tagName: "IFRAME", contentDocument: editor } };
+  const tab = { id: 1, url: "https://example.edu/course" };
+  const chrome = {
+    tabs: { query: async () => [tab] },
+    scripting: { executeScript: async ({ func, args, target }) => {
+      if (target.allFrames) throw new Error("Cannot access a frame");
+      return [{ result: runInNewContext(`(${func.toString()})(${JSON.stringify(args[0])})`, { window: {}, document }) }];
+    } },
+  };
+
+  const captured = await pullTextFromActiveTab(chrome);
+  assert.equal(captured.text, "ΔT.");
+  assert.equal(captured.source, "selection");
+
+  document.activeElement.contentDocument = null;
+  assert.equal((await pullTextFromActiveTab(chrome)).needsEditorAccess, true);
+
+  const executeScript = chrome.scripting.executeScript;
+  chrome.scripting.executeScript = async options => options.target.allFrames
+    ? [{ result: { blockedEditor: true } }, { result: { text: "Cross-origin highlight", source: "selection" } }]
+    : executeScript(options);
+  assert.equal((await pullTextFromActiveTab(chrome)).text, "Cross-origin highlight");
+  chrome.scripting.executeScript = executeScript;
+
+  tab.url = "https://docs.google.com/document/d/example/edit";
+  const blocked = await pullTextFromActiveTab(chrome);
+  assert.match(blocked.error, /Copy the highlight/);
+  assert.equal(blocked.needsEditorAccess, undefined);
+});
+
+test("Google Docs can retain a native highlight in its input frame when focus leaves it", () => {
+  let selection = "10 mL HCl";
+  const editor = { defaultView: { getSelection: () => ({ toString: () => selection }) } };
+  const window = { location: { hostname: "docs.google.com" }, getSelection: () => null };
+  const document = {
+    activeElement: { tagName: "BODY" },
+    querySelector: selector => selector === "iframe.docs-texteventtarget-iframe" ? { contentDocument: editor } : null,
+  };
+  const scrape = () => runInNewContext(`(${scrapePageTextInPage.toString()})()`, { window, document });
+  assert.equal(scrape().text, "10 mL HCl");
+  selection = "";
+  assert.equal(scrape(), null);
 });
 
 test("capture refuses the active restricted tab and discards results after a tab switch", async () => {

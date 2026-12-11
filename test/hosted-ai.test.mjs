@@ -81,7 +81,7 @@ test("hosted analysis forwards class context and has a deadline before the gatew
 });
 
 test("published workspace enables AI after Team sign-in and keeps the draft after a timeout", async () => {
-  const { root, rows } = setupDom({ connected: true });
+  const { root, rows } = setupDom({ connected: true, signedIn: false });
   globalThis.location.origin = PUBLISHED_ORIGIN;
   const backend = globalThis.fetch;
   let scans = 0;

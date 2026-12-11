@@ -32,7 +32,7 @@ test("team sign-in uses the built-in email, remembers the session and sends it w
   await client.rest("entries?select=*");
   assert.equal(calls.at(-1).options.headers.Authorization, "Bearer team-token");
   assert.equal(calls.at(-1).options.headers.apikey, "public-anon-key");
-  // Signed out: back to the public (read-only) key.
+  // Signed out: no private access token is sent.
   signOutTeam();
   await client.rest("entries?select=*");
   assert.equal(calls.at(-1).options.headers.Authorization, "Bearer public-anon-key");
@@ -69,13 +69,14 @@ test("command-line tools with a service-role key never use the team session", as
   assert.equal(headers.Authorization, "Bearer service");
 });
 
-test("the built-in connection is the public key only, and the SQL limits edits to the team account", async () => {
+test("the built-in public key grants no class access under the team SQL policy", async () => {
   if (TEAM_SUPABASE.anonKey) {
     const claims = JSON.parse(Buffer.from(TEAM_SUPABASE.anonKey.split(".")[1], "base64url").toString());
     assert.equal(claims.role, "anon", "never ship a service-role key");
   }
   const sql = await readFile(new URL("../supabase/team-access.sql", import.meta.url), "utf8");
   assert.match(sql, /dreamscape@hearsay\.team/);
-  assert.match(sql, /revoke insert, update, delete on public\.%I from anon/);
+  assert.match(sql, /revoke all on public\.%I from public, anon/);
+  assert.match(sql, /for select to authenticated using \(\(auth\.jwt\(\) ->> ''email''\) = %L\)/);
   for (const table of ["classes", "courses", "dictionary_rules", "entries"]) assert.match(sql, new RegExp(`'${table}'`));
 });

@@ -26,7 +26,7 @@ export function openTeamSignIn({ config, reason = "" } = {}) {
         </div>
       </form>`;
     const $ = id => overlay.querySelector(`#${id}`);
-    $("hs-team-why").textContent = reason || "Enter the team password to edit and save class dictionaries. Anyone can listen and review without it.";
+    $("hs-team-why").textContent = reason || "Enter the team password to open and edit class dictionaries.";
     let settled = false;
     function close(result) { if (settled) return; settled = true; overlay.remove(); resolve(result); }
     function error(message) { $("hs-team-error").textContent = message; $("hs-team-error").classList.toggle("hidden", !message); }
